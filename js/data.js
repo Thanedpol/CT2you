@@ -73,3 +73,21 @@ export function newsSources(limit = 5) {
   return [...byOutlet.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
 }
 export const langById = (code) => DB.languages.find((l) => l.code === code);
+
+// ----- Conversations (data/dialogues.json), loaded the first time the conversation page opens -----
+const DIALOGUES_URL = 'data/dialogues.json';
+let dialoguesPromise = null;
+
+export function loadDialogues() {
+  dialoguesPromise ??= fetch(DIALOGUES_URL, { cache: 'no-cache' })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then((json) => {
+      const list = Array.isArray(json.dialogues) ? json.dialogues : [];
+      return { list, byId: new Map(list.map((d) => [d.id, d])) };
+    });
+  dialoguesPromise.catch(() => { dialoguesPromise = null; });
+  return dialoguesPromise;
+}

@@ -82,9 +82,22 @@ export function kindsFor(methods, canSpeak) {
  * Order of priority: cards due for review, then unseen words ranked by
  * starred > this week's focus > other chosen topics > everything else, easier first.
  */
-export function buildSession({ terms, journey, cards, starred, day, domain = null, canSpeak = false }) {
+export function buildSession({ terms, journey, cards, starred, day, domain = null, ids = null, canSpeak = false }) {
   const lang = journey.target;
   const cardOf = (t) => cards[cardKey(t.id, lang)];
+  const kinds = kindsFor(journey.methods, canSpeak);
+
+  if (ids) {
+    // A chosen list (search results or "My words"): up to 20 of them, new ones as cards first.
+    const wanted = new Set(ids);
+    const picked = shuffle(terms.filter((t) => wanted.has(t.id))).slice(0, 20);
+    const items = picked.map((term, i) => {
+      const isNew = !cardOf(term);
+      return { term, isNew, kind: isNew ? 'card' : kinds[i % kinds.length] };
+    });
+    return { items, extra: false, counts: { fresh: items.filter((x) => x.isNew).length, due: 0 } };
+  }
+
   const pool = domain ? terms.filter((t) => t.domain === domain) : terms;
   const nNew = dailyNew(journey.minutes);
 
@@ -120,7 +133,6 @@ export function buildSession({ terms, journey, cards, starred, day, domain = nul
     extra = true;
   }
 
-  const kinds = kindsFor(journey.methods, canSpeak);
   items = shuffle(items).map((item, i) => ({
     ...item,
     kind: item.isNew ? 'card' : kinds[i % kinds.length],

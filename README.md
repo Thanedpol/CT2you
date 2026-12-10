@@ -25,23 +25,27 @@ css/
   mascot.css          ปิ๊ป มาสคอต: ลอย กะพริบตา โบกมือ พูด (CSS ล้วน ปิดเองเมื่อผู้ใช้ตั้ง reduced motion)
   home.css            หน้าแรก: hero, แถบคำเลื่อน, การ์ดคำอ่าน, เส้นทาง 3 สถานี, หมวด
 js/
-  app.js              boot, hash router (#home #path #practice #glossary #dict #journey, พารามิเตอร์ต่อท้ายด้วย /), click delegation กลาง
+  app.js              boot, hash router (#home #path #practice #talk #glossary #words #dict #journey, พารามิเตอร์ต่อท้ายด้วย /), click delegation กลาง
   i18n.js             ข้อความหน้าเว็บ ไทย/อังกฤษ
   store.js            state + localStorage  ← จุดเปลี่ยนไปใช้ backend (read/write)
   srs.js              spaced repetition (Leitner 7 กล่อง), แผน 4 สัปดาห์, สร้างชุดฝึก  — pure functions
-  data.js             โหลด data/terms.json, index, ค้นหา  ← จุดเปลี่ยนไปใช้ API (DATA_URL)
+  data.js             โหลด data/terms.json, index, ค้นหา, โหลด data/dialogues.json ตอนเปิดหน้าบทสนทนา  ← จุดเปลี่ยนไปใช้ API (DATA_URL)
   dict.js             โหลดพจนานุกรมใหญ่ใน dict/ ทีละไฟล์ (shard) ตามตัวอักษรที่ค้น
   pron.js             พินอินสีตามวรรณยุกต์, ฟุริงานะ, ตรวจคำตอบ, เทียบเสียงพูด
   speech.js           เสียงอ่าน (browser voice → Claude tts) และ dictation
   components.js       HTML builder ที่ใช้ซ้ำ, dialog รายละเอียดคำ
   util.js             escape, วันที่แบบ local, levenshtein
   mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
-  views/              home.js, path.js, practice.js, glossary.js, dict.js, journey.js
-data/terms.json       คลังศัพท์ที่คัดเอง 1,492 คำ 25 หมวด 4 กลุ่ม พร้อมคำอธิบายและตัวอย่าง 4 ภาษา
+  views/              home.js, path.js, practice.js, talk.js, glossary.js, words.js, dict.js, journey.js
+                      talk.js   บทสนทนา: อ่านและฟัง / ฝึกตอบ (ผู้เรียนเป็นฝ่าย b เลือกคำตอบจาก 3 ตัวเลือก ฟัง แล้วพูดตาม)
+                      words.js  ค้นหาคำไว้ฝึก: ค้นคลังศัพท์ (กรองหมวด ระดับ ฝึกผลลัพธ์เป็นชุด) หรือพจนานุกรม เก็บไว้ใน "คำของฉัน"
+data/terms.json       คลังศัพท์ที่คัดเอง แบ่งหมวดและกลุ่ม พร้อมคำอธิบายและตัวอย่าง 4 ภาษา
+data/dialogues.json   บทสนทนา 4 ภาษาทุกหมวด (หมวดละ 3 บท ระดับ 1–3)
 dict/                 พจนานุกรมอังกฤษ จีนตัวย่อ ญี่ปุ่น (สร้างด้วย tools/build-dict.py ห้ามแก้มือ)
 tools/
   validate-terms.mjs  ตรวจ data/terms.json และไฟล์ batch
   merge-terms.mjs     รวมไฟล์ batch เข้า terms.json (ตัดคำซ้ำ เขียนคำละบรรทัด)
+  validate-dialogues.mjs  ตรวจ data/dialogues.json (จีนตัวย่อ พินอินครบทุกตัวอักษร คานะ โรมาจิ คำอ่านไทย)
   build-dict.py       แปลงข้อมูลเปิดเป็น dict/
 ```
 
@@ -101,6 +105,28 @@ python -I tools/build-dict.py <โฟลเดอร์ไฟล์ต้นท�
 
 กติกาการแบ่งไฟล์ (bucket) อยู่ทั้งใน `build-dict.py` และ `js/dict.js` แก้ต้องแก้คู่กัน
 
+## Schema ของบทสนทนา
+
+```json
+{
+  "id": "food-d1", "domain": "food", "level": 1,
+  "title": { "th": "…", "en": "…" }, "scene": { "th": "…", "en": "…" },
+  "roles": { "a": { "th": "แม่ค้า", "en": "Vendor" }, "b": { "th": "ลูกค้า", "en": "Customer" } },
+  "lines": [
+    { "who": "a",
+      "en": { "text": "…" }, "th": { "text": "…", "rom": "…" },
+      "zh": { "text": "…", "pinyin": "…" }, "ja": { "text": "…", "kana": "…", "romaji": "…" } }
+  ]
+}
+```
+
+ฝ่าย a เปิดบทเสมอ ฝ่าย b คือผู้เรียนในโหมดฝึกตอบ (อย่างน้อย 3 ประโยค) ตัวเลือกผิดดึงจากประโยคของฝ่าย b ในหมวดอื่น
+พินอินต้องมี 1 พยางค์ต่ออักษรจีน 1 ตัว ตรวจด้วย
+
+```powershell
+node tools/validate-dialogues.mjs
+```
+
 ## เสียงและไมค์
 
 - เสียงอ่าน: ใช้เสียงของเบราว์เซอร์ถ้ามีภาษานั้น ถ้าไม่มีและเปิดใน claude.ai จะใช้ความสามารถ `tts`
@@ -111,6 +137,7 @@ python -I tools/build-dict.py <โฟลเดอร์ไฟล์ต้นท�
 
 เก็บใน `localStorage` key `thankful-lingo:v1` ต่อเบราว์เซอร์ ถ้าจะ sync ข้ามเครื่อง เปลี่ยน `read()` / `write()` ใน `store.js`
 ทุกการแก้ state ผ่าน `update()` ที่เดียว
+คำจากคลังศัพท์ที่กดดาวอยู่ใน `starred` (id) ส่วนคำจากพจนานุกรมอยู่ใน `saved` (`{ lang, word, gist, seen, right }`)
 
 ## Deploy (GitHub Pages)
 

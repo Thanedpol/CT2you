@@ -34,7 +34,7 @@ export function render(el, ctx) {
     <section class="today">
       <div class="today-head">
         <h1>${esc(t('path.title', { lang: langLabel(lang), n: info.dayN }))}${info.cycle > 1 ? ` <span>${esc(t('path.cycle', { n: info.cycle }))}</span>` : ''}</h1>
-        <p class="lead">${esc(t('path.focus', { list: week.focus.map(domainName).join(' · ') }))}</p>
+        <p class="lead">${esc(t('path.focus', { list: week.focus.map(domainName).join(' · ') }))}${isDemo ? '' : ` <a class="edit-link" href="#journey">${esc(t('path.edit'))}</a>`}</p>
         <p class="facts">
           <span><b>${streak(s.days, day)}</b>${esc(t('fact.streak'))}</span>
           <span><b>${seen.length}</b>${esc(t('fact.learned'))}</span>

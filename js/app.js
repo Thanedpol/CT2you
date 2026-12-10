@@ -13,8 +13,10 @@ import * as practice from './views/practice.js';
 import * as glossary from './views/glossary.js';
 import * as journey from './views/journey.js';
 import * as dict from './views/dict.js';
+import * as talk from './views/talk.js';
+import * as words from './views/words.js';
 
-const ROUTES = { home, path, practice, glossary, dict, journey };
+const ROUTES = { home, path, practice, talk, glossary, words, dict, journey };
 const DEFAULT_ROUTE = 'home';
 let routeName = null;
 

@@ -26,18 +26,18 @@ const finished = () => session && session.i >= session.items.length;
 const rerender = () => ctxRef?.rerender();
 
 // ----- Public API -----
-export function startSession(ctx, { domain = null } = {}) {
+export function startSession(ctx, { domain = null, ids = null } = {}) {
   const s = getState();
   const plan = buildSession({
     terms: ctx.db.terms, journey: ctx.journey, cards: s.cards, starred: s.starred,
-    day: today(), domain, canSpeak: canDictate(),
+    day: today(), domain, ids, canSpeak: canDictate(),
   });
   if (!plan.items.length) {
     toast(t('session.empty'));
     return;
   }
   ctxRef = ctx;
-  session = { items: plan.items, i: 0, results: [], started: Date.now(), domain, journey: ctx.journey, ...itemState() };
+  session = { items: plan.items, i: 0, results: [], started: Date.now(), domain, ids, journey: ctx.journey, ...itemState() };
   autoSpeak();
   if (location.hash === '#practice') rerender();
   else location.hash = '#practice';
@@ -441,9 +441,9 @@ function renderSummary(el, ctx) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'done') session = null;
     if (act === 'more') {
-      const domain = session.domain;
+      const { domain, ids } = session;
       session = null;
-      startSession(ctx, { domain });
+      startSession(ctx, { domain, ids });
       if (!session) rerender();
     }
   };

@@ -72,10 +72,11 @@ kbd {
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
-.nav-row { display: flex; gap: 4px; }
+.nav-row { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.nav-row::-webkit-scrollbar { display: none; }
 .site-nav a {
-  display: flex; align-items: center; gap: 8px;
-  min-height: 52px; padding: 0 14px;
+  display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap;
+  min-height: 52px; padding: 0 12px;
   color: var(--muted); text-decoration: none; font-weight: 500;
   position: relative;
 }
@@ -84,6 +85,9 @@ kbd {
 .site-nav a[aria-current="page"]::after {
   content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px;
   border-radius: 3px 3px 0 0; background: var(--grad);
+}
+@media (max-width: 1080px) and (min-width: 720px) {
+  .site-nav a { padding: 0 9px; gap: 6px; font-size: var(--fs-sm); }
 }
 .site-nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -119,6 +123,9 @@ main { flex: 1; outline: none; }
     min-height: 60px; padding: 4px 2px; font-size: 12px;
   }
   .site-nav a[aria-current="page"]::after { top: -1px; bottom: auto; border-radius: 0 0 3px 3px; }
+  /* Six tabs fit a phone: Home is the logo, Set up is linked from My path. */
+  .site-nav a[data-route="home"], .site-nav a[data-route="journey"] { display: none; }
+  .nav-row { overflow: visible; }
   body { padding-bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
   .footer-grid { grid-template-columns: minmax(0, 1fr); }
 }

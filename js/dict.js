@@ -147,6 +147,15 @@ export async function search(lang, query) {
 }
 
 /** A short one-line meaning for a result list. */
+/** Thai translations of an entry, most common first (may be empty). */
+export function thaiOf(lang, entry, max = 4) {
+  if (!entry) return [];
+  const list = lang === 'en' ? entry.s.flatMap((s) => s.th ?? [])
+    : lang === 'zh' ? entry.th ?? []
+    : entry.flatMap((e) => e.th ?? []);
+  return [...new Set(list)].slice(0, max);
+}
+
 export function gist(lang, entry) {
   if (!entry) return '';
   if (lang === 'en') return entry.s[0]?.d ?? '';

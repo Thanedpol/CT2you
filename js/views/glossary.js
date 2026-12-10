@@ -2,7 +2,7 @@
 
 import { esc } from '../util.js';
 import { t, label } from '../i18n.js';
-import { searchTerms, LANG_CODES, groupedDomains } from '../data.js';
+import { searchTerms, LANG_CODES, groupedDomains, domainById } from '../data.js';
 import { ICON, termBlock, meaningText, speakBtn, starBtn, domainTag, langLabel } from '../components.js';
 import { startSession } from './practice.js';
 
@@ -85,6 +85,21 @@ export function render(el, ctx) {
   };
 }
 
+/** Heading over the list: the chosen topic (or all topics, or the search), so it follows every filter change. */
+function resultsTitle() {
+  const q = filters.q.trim();
+  if (q) return t('glo.resultsFor', { q });
+  if (filters.domain === 'all') return t('glo.all');
+  return label(domainById(filters.domain)?.label);
+}
+
+function resultsSub(n) {
+  const parts = [t('glo.count', { n })];
+  if (filters.q.trim() && filters.domain !== 'all') parts.push(label(domainById(filters.domain)?.label));
+  if (filters.level) parts.push(t(`level.${filters.level}`));
+  return parts.join(' · ');
+}
+
 function drawResults(box, ctx) {
   const { journey: j } = ctx;
   const show = filters.show ?? j.target;
@@ -100,7 +115,10 @@ function drawResults(box, ctx) {
   }
   box.innerHTML = `
     <div class="results-head">
-      <span>${esc(t('glo.count', { n: list.length }))}</span>
+      <div>
+        <h2 class="results-title">${esc(resultsTitle())}</h2>
+        <p class="results-sub">${esc(resultsSub(list.length))}</p>
+      </div>
       ${filters.domain !== 'all' ? `<button type="button" class="btn btn-green" data-act="practise-domain">${esc(t('glo.practice'))}</button>` : ''}
     </div>
     <ul class="terms">${list.slice(0, limit).map((term) => `

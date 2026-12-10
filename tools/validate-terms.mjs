@@ -15,6 +15,7 @@ export const DOMAINS = {
   science: 'sci', medicine: 'med', law: 'law', people: 'ppl', places: 'plc', news: 'news',
   feelings: 'feel', body: 'body', home: 'home', nature: 'nat', numbers: 'num', school: 'edu',
   jobs: 'job', sport: 'sport', finance: 'fin', marketing: 'mkt', society: 'soc', energy: 'nrg', space: 'space',
+  fruit: 'fruit', veg: 'veg', spice: 'spice', dishes: 'dish', tools: 'tool',
 };
 
 const HAN = /\p{Script=Han}/u;

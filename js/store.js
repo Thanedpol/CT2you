@@ -14,7 +14,8 @@ const blank = () => ({
   journey: null,     // see journey.js for the shape
   cards: {},         // { "termId:lang": { box, due, seen, right, last } }
   days: {},          // { "YYYY-MM-DD": answers that day }
-  starred: [],       // term ids
+  starred: [],       // term ids (glossary words saved to "My words")
+  saved: [],         // dictionary words saved to "My words": { lang, word, gist, added, seen, right }
 });
 
 let state = blank();
@@ -32,6 +33,7 @@ function read() {
       cards: s.cards && typeof s.cards === 'object' ? s.cards : {},
       days: s.days && typeof s.days === 'object' ? s.days : {},
       starred: Array.isArray(s.starred) ? s.starred : [],
+      saved: Array.isArray(s.saved) ? s.saved.filter((x) => x && x.lang && x.word) : [],
     };
   } catch {
     return blank();
@@ -86,6 +88,31 @@ export function recordReview(termId, lang, grade, day) {
     const key = cardKey(termId, lang);
     s.cards[key] = nextCard(s.cards[key], grade, day);
     s.days[day] = (s.days[day] ?? 0) + 1;
+  });
+}
+
+const sameWord = (lang, word) => (x) => x.lang === lang && x.word === word;
+export const isSaved = (lang, word) => state.saved.some(sameWord(lang, word));
+
+/** Save or unsave a dictionary word. Returns true when it is now saved. */
+export function toggleSaved(lang, word, gist = '') {
+  let on = false;
+  update((s) => {
+    const i = s.saved.findIndex(sameWord(lang, word));
+    if (i >= 0) s.saved.splice(i, 1);
+    else { s.saved.unshift({ lang, word, gist, added: Date.now(), seen: 0, right: 0 }); on = true; }
+  });
+  return on;
+}
+
+/** Record a flashcard answer for a saved dictionary word. */
+export function gradeSaved(lang, word, knew) {
+  update((s) => {
+    const item = s.saved.find(sameWord(lang, word));
+    if (!item) return;
+    item.seen += 1;
+    if (knew) item.right += 1;
+    item.last = Date.now();
   });
 }
 
