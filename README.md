@@ -1,0 +1,96 @@
+# Thankful ฝึกภาษา
+
+เว็บฝึกคำศัพท์ 4 ภาษา (อังกฤษ ไทย จีน ญี่ปุ่น) พร้อมคำอ่านทุกคำ ตั้งเส้นทางเองได้ตามเป้าหมาย หมวด และเวลาต่อวัน
+เป็น static site ล้วน ไม่มี build step ไม่มี dependency
+
+## รันในเครื่อง
+
+ES modules ต้องเปิดผ่าน HTTP (เปิดไฟล์ตรง ๆ แบบ `file://` จะโหลด module ไม่ได้)
+
+```powershell
+python -m http.server 5180 --bind 127.0.0.1
+```
+
+แล้วเปิด http://127.0.0.1:5180
+
+## โครงสร้าง
+
+```
+index.html            โครงหน้า header / nav / main > article#view / footer, dialog, toast
+css/
+  tokens.css          สีแบรนด์ Thankful, ฟอนต์, ขนาด (light-dark สำหรับธีมสว่าง/มืด)
+  base.css            reset, typography, header, nav (มือถือเป็น bottom tab), footer
+  components.css      ปุ่ม, chip, panel, คำ+คำอ่าน (ruby), dialog, toast
+  views.css           layout ของแต่ละหน้าในแอป
+  mascot.css          ปิ๊ป มาสคอต: ลอย กะพริบตา โบกมือ พูด (CSS ล้วน ปิดเองเมื่อผู้ใช้ตั้ง reduced motion)
+  home.css            หน้าแรก: hero, แถบคำเลื่อน, การ์ดคำอ่าน, เส้นทาง 3 สถานี, หมวด
+js/
+  app.js              boot, hash router (#home #path #practice #glossary #journey), click delegation กลาง
+  i18n.js             ข้อความหน้าเว็บ ไทย/อังกฤษ
+  store.js            state + localStorage  ← จุดเปลี่ยนไปใช้ backend (read/write)
+  srs.js              spaced repetition (Leitner 7 กล่อง), แผน 4 สัปดาห์, สร้างชุดฝึก  — pure functions
+  data.js             โหลด data/terms.json, index, ค้นหา  ← จุดเปลี่ยนไปใช้ API (DATA_URL)
+  pron.js             พินอินสีตามวรรณยุกต์, ฟุริงานะ, ตรวจคำตอบ, เทียบเสียงพูด
+  speech.js           เสียงอ่าน (browser voice → Claude tts) และ dictation
+  components.js       HTML builder ที่ใช้ซ้ำ, dialog รายละเอียดคำ
+  util.js             escape, วันที่แบบ local, levenshtein
+  mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
+  views/              home.js, path.js, practice.js, glossary.js, journey.js
+data/terms.json       คลังศัพท์ 127 คำ 12 หมวด
+```
+
+แต่ละ view export `render(el, ctx)` และอาจมี `onEnter()`, `onLeave()`, `onKey(e)`, `fullBleed`
+(`fullBleed = true` ทำให้ router ไม่ใส่ `.wrap` ที่ article เพื่อให้ section กว้างเต็มจอ)
+หน้าแรกมี timer, IntersectionObserver และ pointer listener ทั้งหมดถูกเก็บใน `teardown` แล้วล้างใน `onLeave()` และก่อน render ใหม่
+router ล้าง handler (`el.onclick` ฯลฯ) ก่อน render ทุกครั้ง จึงไม่มี listener ซ้อน
+
+## Schema ของคำศัพท์
+
+```json
+{
+  "id": "ai-03", "domain": "ai", "level": 2,
+  "en": { "text": "large language model", "ipa": "lɑːrdʒ ˈlæŋɡwɪdʒ ˈmɑːdl", "say": "ลาร์จ แลง-กวิจ มอ-เดิ้ล" },
+  "th": { "text": "โมเดลภาษาขนาดใหญ่", "rom": "moo-deen paa-sǎa kà-nàat-yài" },
+  "zh": { "text": "大语言模型", "pinyin": "dà yǔ yán mó xíng" },
+  "ja": { "text": "大規模言語モデル", "kana": "だいきぼげんごモデル", "romaji": "daikibo gengo moderu" },
+  "example": { "en": "...", "th": "..." },
+  "note": { "th": "...", "en": "..." },
+  "source": { "title": "...", "url": "https://...", "date": "YYYY-MM-DD" }
+}
+```
+
+กติกาที่ต้องรักษาเมื่อเพิ่มคำ
+
+- `zh.pinyin` เว้นวรรคทีละพยางค์ และจำนวนพยางค์ต้องเท่ากับจำนวนตัวจีน (ชื่อคนที่มี `·` ให้ใส่ `·` ในพินอินตรงตำแหน่งเดียวกัน)
+- `ja.kana` ใส่เฉพาะคำที่มีคันจิ คำที่เป็นคานะล้วนให้เว้นว่าง
+- `th.rom` ใช้ระบบ Paiboon (ก = g, ป = bp, ต = dt) พร้อมเครื่องหมายวรรณยุกต์
+- `example`, `note`, `source` ไม่บังคับ; `source.url` ต้องขึ้นต้นด้วย `https://`
+
+ตรวจไฟล์ได้ด้วย
+
+```powershell
+node -e "const d=require('./data/terms.json');const h=/\p{Script=Han}/u;for(const t of d.terms){const c=[...t.zh.text].filter(x=>h.test(x)).length,s=t.zh.pinyin.split(/\s+/).filter(x=>x!=='·').length;if(c!==s)console.log(t.id)}"
+```
+
+## เสียงและไมค์
+
+- เสียงอ่าน: ใช้เสียงของเบราว์เซอร์ถ้ามีภาษานั้น ถ้าไม่มีและเปิดใน claude.ai จะใช้ความสามารถ `tts`
+- ฝึกพูด: ใช้ความสามารถ `dictation` ของ claude.ai (Chrome หรือแอป Claude บนเดสก์ท็อป) ถ้าไม่มี แบบฝึกพูดจะถูกข้ามอัตโนมัติ
+- ถ้าย้ายไป host เอง ให้แทน `startListening` ใน `speech.js` ด้วย Web Speech API (`SpeechRecognition`)
+
+## ความคืบหน้า
+
+เก็บใน `localStorage` key `thankful-lingo:v1` ต่อเบราว์เซอร์ ถ้าจะ sync ข้ามเครื่อง เปลี่ยน `read()` / `write()` ใน `store.js`
+ทุกการแก้ state ผ่าน `update()` ที่เดียว
+
+## Deploy (GitHub Pages)
+
+เป็นไฟล์ static ทั้งหมด ไม่ต้อง build
+ไฟล์ `.nojekyll` บอก Pages ให้เสิร์ฟไฟล์ตามที่เป็น
+
+1. push ขึ้น branch `main`
+2. ใน repo ไปที่ Settings → Pages → Build and deployment
+3. Source เลือก Deploy from a branch, Branch เลือก `main` และโฟลเดอร์ `/ (root)` แล้วกด Save
+
+บน GitHub Pages ไม่มีความสามารถ `tts` / `dictation` ของ claude.ai
+เสียงอ่านจะใช้เสียงที่เครื่องมี ส่วนแบบฝึกพูดจะถูกข้ามจนกว่าจะเพิ่ม Web Speech API ใน `speech.js`

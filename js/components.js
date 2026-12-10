@@ -1,0 +1,143 @@
+// Reusable HTML builders. Every value that comes from data goes through esc().
+
+import { esc, $, formatDate } from './util.js';
+import { t, label, getUi } from './i18n.js';
+import { renderZh, renderJa } from './pron.js';
+import { db, domainById, langById, LANG_CODES } from './data.js';
+import { getState } from './store.js';
+
+const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
+
+export const ICON = {
+  speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>',
+  pulse: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h4l2-6 4 12 3-8 1.5 2H21"/></svg>',
+};
+
+export const langLabel = (code) => label(langById(code)?.label);
+
+// ----- Buttons -----
+export function speakBtn(term, lang, { big = false } = {}) {
+  const word = term[lang].text;
+  return `<button type="button" class="icon-btn${big ? ' icon-btn-lg' : ''}" data-speak="${esc(term.id)}" data-lang="${lang}" aria-label="${esc(t('a11y.listen', { word }))}">${ICON.speaker}</button>`;
+}
+
+export function slowBtn(term, lang) {
+  const word = term[lang].text;
+  return `<button type="button" class="icon-btn speak-slow" data-speak="${esc(term.id)}" data-lang="${lang}" data-slow="1" aria-label="${esc(t('a11y.slow', { word }))}">0.7×</button>`;
+}
+
+export function starBtn(term) {
+  const on = getState().starred.includes(term.id);
+  const word = term.en.text;
+  return `<button type="button" class="icon-btn" data-star="${esc(term.id)}" aria-pressed="${on}" aria-label="${esc(t('a11y.star', { word }))}">${ICON.star}</button>`;
+}
+
+export const domainTag = (id) => `<span class="tag">${esc(label(domainById(id)?.label))}</span>`;
+export const levelTag = (n) => `<span class="tag">${esc(t(`level.${n}`))}</span>`;
+
+// ----- Term display -----
+/** Word in one language with its pronunciation underneath (or above, as ruby). */
+export function termBlock(term, lang, native, size = 'md') {
+  const e = term[lang];
+  let main;
+  let pron = '';
+  if (lang === 'zh') {
+    main = renderZh(e.text, e.pinyin);
+  } else if (lang === 'ja') {
+    main = renderJa(e.text, e.kana);
+    pron = esc(e.romaji);
+  } else if (lang === 'en') {
+    main = esc(e.text);
+    pron = `<span class="ipa" lang="en">/${esc(e.ipa)}/</span>`;
+    if (native === 'th' && e.say) pron += ` <span class="say" lang="th">${esc(e.say)}</span>`;
+  } else {
+    main = esc(e.text);
+    pron = `<span lang="en">${esc(e.rom)}</span>`;
+  }
+  return `<span class="tw tw-${size}"><span class="tw-text" lang="${LANG_ATTR[lang]}">${main}</span>${pron ? `<span class="tw-pron">${pron}</span>` : ''}</span>`;
+}
+
+/** Language used to explain a word: the learner's own, or English/Thai if that is the word's language. */
+export function meaningLang(shown, native) {
+  if (shown !== native) return native;
+  return native === 'en' ? 'th' : 'en';
+}
+
+export function meaningText(term, shown, native) {
+  const l = meaningLang(shown, native);
+  return `<span lang="${LANG_ATTR[l]}">${esc(term[l].text)}</span>`;
+}
+
+export function exampleBlock(term) {
+  if (!term.example) return '';
+  const lines = ['en', 'th']
+    .filter((l) => term.example[l])
+    .map((l) => `<div class="example-line"><button type="button" class="icon-btn" data-speak-text="${esc(term.example[l])}" data-lang="${l}" aria-label="${esc(t('a11y.listen', { word: term.example[l] }))}">${ICON.speaker}</button><p lang="${l}">${esc(term.example[l])}</p></div>`)
+    .join('');
+  return `<div class="example">${lines}</div>`;
+}
+
+export function noteBlock(term) {
+  const note = term.note ? label(term.note) : '';
+  return note ? `<p class="note">${esc(note)}</p>` : '';
+}
+
+// ----- Term dialog -----
+export function openTermDialog(termId, { native, target }) {
+  const term = db().byId.get(termId);
+  const dlg = $('#term-dialog');
+  if (!term || !dlg) return;
+  const others = LANG_CODES.filter((l) => l !== target);
+  const showTones = target === 'zh' || others.includes('zh');
+  const src = term.source;
+  dlg.innerHTML = `
+    <div class="dlg">
+      <div class="dlg-head">
+        ${domainTag(term.domain)}${levelTag(term.level)}
+        <button type="button" class="icon-btn" data-close aria-label="${esc(t('a11y.close'))}">${ICON.close}</button>
+      </div>
+      <div class="dlg-hero">
+        <h2 id="dlg-title" class="sr">${esc(term[target].text)}</h2>
+        ${termBlock(term, target, native, 'xl')}
+        <div class="btn-row">${speakBtn(term, target)}${slowBtn(term, target)}${starBtn(term)}</div>
+      </div>
+      <dl class="langs">
+        ${others.map((l) => `
+          <div class="lang-row">
+            <dt>${esc(langLabel(l))}</dt>
+            <dd>${termBlock(term, l, native, 'sm')}</dd>
+            <dd>${speakBtn(term, l)}</dd>
+          </div>`).join('')}
+      </dl>
+      ${term.example ? `<section class="example"><h3>${esc(t('dlg.example'))}</h3>${exampleBlock(term)}</section>` : ''}
+      ${noteBlock(term)}
+      ${src && /^https:\/\//.test(src.url) ? `<p class="source">${esc(t('dlg.source'))} <a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.title)}</a>, ${esc(formatDate(src.date, getUi() === 'th' ? 'th-TH' : 'en-GB'))}</p>` : ''}
+      ${showTones ? toneKey() : ''}
+    </div>`;
+  dlg.onclick = (e) => {
+    if (e.target === dlg || e.target.closest('[data-close]')) dlg.close();
+  };
+  if (!dlg.open) dlg.showModal();
+}
+
+function toneKey() {
+  const sample = { 1: 'mā', 2: 'má', 3: 'mǎ', 4: 'mà', 5: 'ma' };
+  return `<div><p class="source">${esc(t('dlg.tones'))}</p><p class="tone-key">${[1, 2, 3, 4, 5]
+    .map((n) => `<span class="pin"><span class="t${n}">${sample[n]}</span> ${esc(t(`tone.${n}`))}</span>`).join('')}</p></div>`;
+}
+
+// ----- Toast -----
+let toastTimer = 0;
+export function toast(message) {
+  const el = $('#toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}

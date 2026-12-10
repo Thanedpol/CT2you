@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thankful ฝึกภาษา</title>
+<meta name="claude:search" content="A vocabulary trainer for English, Thai, Chinese and Japanese with pronunciation for every word: IPA, Thai romanization, tone-coloured pinyin and furigana with romaji. Learners set up a custom journey by goal, domain and daily time, then practise with flashcards, listening, typing and speaking drills. Includes a glossary of specialist terms in AI, science, law, medicine and business, plus people's and place names. Dark navy and blue-green design, like a transit route of daily stations.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/views.css">
+<link rel="stylesheet" href="css/mascot.css">
+<link rel="stylesheet" href="css/home.css">
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="a11y.skip">ข้ามไปที่เนื้อหา</a>
+
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="#home" aria-label="Thankful">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2363FF"/><stop offset="1" stop-color="#00E6A4"/></linearGradient></defs>
+        <rect width="40" height="40" rx="11" fill="url(#bm)"/>
+        <path d="M7 22h6l3-8 5 14 4-10 2 4h6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-name">Thankful</span>
+      <span class="brand-sub" data-i18n="brand.sub">ฝึกภาษา</span>
+    </a>
+    <div class="header-tools">
+      <p class="streak" id="streak" hidden></p>
+      <div class="seg seg-sm" role="group" data-i18n-aria="a11y.uiLang" aria-label="ภาษาของหน้าเว็บ">
+        <button type="button" data-ui="th" lang="th">ไทย</button>
+        <button type="button" data-ui="en" lang="en">EN</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="site-nav" data-i18n-aria="a11y.nav" aria-label="เมนูหลัก">
+  <div class="wrap nav-row">
+    <a href="#home" data-route="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg>
+      <span data-i18n="nav.home">หน้าแรก</span>
+    </a>
+    <a href="#path" data-route="path">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6"/></svg>
+      <span data-i18n="nav.path">เส้นทาง</span>
+    </a>
+    <a href="#practice" data-route="practice">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="13" height="15" rx="2.5"/><path d="M8 3h9.5A2.5 2.5 0 0 1 20 5.5V17"/></svg>
+      <span data-i18n="nav.practice">ฝึก</span>
+    </a>
+    <a href="#glossary" data-route="glossary">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M9 8h6"/></svg>
+      <span data-i18n="nav.glossary">คลังศัพท์</span>
+    </a>
+    <a href="#journey" data-route="journey">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>
+      <span data-i18n="nav.journey">ตั้งเส้นทาง</span>
+    </a>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+  <article id="view" class="wrap view">
+    <p class="loading" data-i18n="state.loading">กำลังโหลดคลังศัพท์…</p>
+  </article>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <section>
+      <p class="footer-brand">Thankful <span data-i18n="brand.sub">ฝึกภาษา</span></p>
+      <p data-i18n="footer.about">ฝึกศัพท์อังกฤษ ไทย จีน ญี่ปุ่น ตั้งแต่คำใช้ทุกวันจนถึงศัพท์เฉพาะทาง ทุกคำมีคำอ่านและเสียง</p>
+    </section>
+    <section>
+      <h2 data-i18n="footer.pronTitle">ระบบคำอ่านที่ใช้</h2>
+      <ul class="plain">
+        <li data-i18n="footer.pronEn">อังกฤษใช้ IPA สำเนียงอเมริกัน พร้อมคำอ่านภาษาไทย</li>
+        <li data-i18n="footer.pronTh">ไทยถอดเสียงแบบ Paiboon พร้อมเครื่องหมายวรรณยุกต์</li>
+        <li data-i18n="footer.pronZh">จีนมีพินอินกำกับบนตัวอักษร แยกสีตามวรรณยุกต์</li>
+        <li data-i18n="footer.pronJa">ญี่ปุ่นมีฟุริงานะกำกับคันจิ และโรมาจิแบบเฮปเบิร์น</li>
+      </ul>
+    </section>
+    <section>
+      <h2 data-i18n="footer.newsTitle">ที่มาของศัพท์จากข่าว</h2>
+      <ul class="plain">
+        <li><a href="https://www.buildfastwithai.com/blogs/ai-weekly-recap-week-06-december-2026" target="_blank" rel="noopener">Build Fast with AI</a></li>
+        <li><a href="https://www.theneuron.ai/digest/everything-that-happened-in-ai-today-december-8-2026/" target="_blank" rel="noopener">The Neuron</a></li>
+        <li><a href="https://www.caixinglobal.com/live/" target="_blank" rel="noopener">Caixin Global</a></li>
+      </ul>
+    </section>
+  </div>
+  <p class="wrap footer-note" id="footer-note" data-i18n="footer.note">ความคืบหน้าเก็บไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น</p>
+</footer>
+
+<dialog id="term-dialog" aria-labelledby="dlg-title"></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

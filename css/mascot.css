@@ -1,0 +1,78 @@
+/* Pip the mascot. Idle motion is CSS only; the global reduced-motion rule in components.css stops all of it. */
+
+.mascot {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+  -webkit-tap-highlight-color: transparent;
+}
+.mascot:focus-visible { outline-offset: 8px; }
+
+.pip { display: block; width: 100%; height: auto; overflow: visible; }
+/* Only animated parts get a box origin; plain shapes keep their own transform attributes */
+.pip [class] { transform-box: fill-box; transform-origin: center; }
+
+.pip-shadow { fill: var(--ink); opacity: .14; animation: pip-shadow 3.6s ease-in-out infinite; }
+.pip-float { transform-box: view-box; animation: pip-float 3.6s ease-in-out infinite; }
+.pip-eye { animation: pip-blink 5.2s infinite; }
+.pip-pupils { transform-box: view-box; transform-origin: 0 0; transition: transform .18s ease-out; }
+.pip-pupils .pip-eye { animation-delay: 0s; }
+.pip-glow { animation: pip-glow 2.4s ease-in-out infinite; }
+.pip-pulse { stroke-dasharray: 120; animation: pip-pulse 2.4s linear infinite; }
+.pip-arm-l { transform-origin: 70% 20%; animation: pip-sway 3.6s ease-in-out infinite; }
+/* Waving: the resting right arm swaps for a raised one that swings from the shoulder */
+.pip-arm-up { opacity: 0; transform-box: view-box; transform-origin: 168px 112px; }
+.pip-wave .pip-arm-r,
+.mascot:hover .pip-arm-r,
+.mascot:focus-visible .pip-arm-r,
+.is-talking .pip-arm-r { opacity: 0; }
+.pip-wave .pip-arm-up,
+.mascot:hover .pip-arm-up,
+.mascot:focus-visible .pip-arm-up,
+.is-talking .pip-arm-up { opacity: 1; animation: pip-wave 1.4s ease-in-out infinite; }
+
+.pip-talk { opacity: 0; }
+.is-talking .pip-smile { opacity: 0; }
+.is-talking .pip-talk { opacity: 1; animation: pip-talk .22s ease-in-out infinite alternate; }
+.is-hop .pip-float { animation: pip-hop .55s cubic-bezier(.3, 1.6, .5, 1) 1, pip-float 3.6s ease-in-out .55s infinite; }
+
+@keyframes pip-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@keyframes pip-shadow { 0%, 100% { transform: scaleX(1); opacity: .16; } 50% { transform: scaleX(.82); opacity: .09; } }
+@keyframes pip-blink { 0%, 44%, 50%, 100% { transform: scaleY(1); } 47% { transform: scaleY(.08); } }
+@keyframes pip-glow { 0%, 100% { transform: scale(.7); opacity: .5; } 50% { transform: scale(1.15); opacity: 1; } }
+@keyframes pip-pulse { from { stroke-dashoffset: 240; } to { stroke-dashoffset: 0; } }
+@keyframes pip-sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(8deg); } }
+@keyframes pip-wave {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-22deg); }
+  50% { transform: rotate(14deg); }
+  75% { transform: rotate(-22deg); }
+}
+@keyframes pip-talk { from { transform: scaleY(.45); } to { transform: scaleY(1.05); } }
+@keyframes pip-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  30% { transform: translateY(4px) scale(1.06, .92); }
+  60% { transform: translateY(-22px) scale(.96, 1.05); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+/* Speech bubble that Pip "says" */
+.bubble {
+  position: absolute;
+  display: grid; gap: 2px; justify-items: start;
+  padding: 12px 18px;
+  min-width: 9.5em;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 18px 40px -24px rgb(6 12 24 / .55);
+  pointer-events: none;
+  transition: opacity .25s, transform .25s;
+}
+.bubble.is-swap { opacity: 0; transform: translateY(6px); }
+.bubble-word { font-size: 26px; font-weight: 600; line-height: 1.3; }
+.bubble-pron { font: 400 var(--fs-sm)/1.3 var(--f-latin); color: var(--muted); }
+.bubble-word rt { font: 400 .5em/1 var(--f-latin); }

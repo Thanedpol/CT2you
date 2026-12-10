@@ -1,0 +1,65 @@
+/* VOICE   everyday learning: calm, clear, one task per screen
+   IDEA    a transit line: the learner's journey is a route of daily stations
+   PICTURE the 4-week route on the path page; the large study card in practice
+   COLOUR  Thankful brand: navy at night, white by day; Blue Core leads, Signal Green marks progress
+   TYPE    Anuphan for Thai and body, Kanit for numbers and Latin labels, Noto Sans SC / JP for CJK
+   LAYOUT  header, nav, one article per view (max 1080px), footer; under 720px nav becomes bottom tabs */
+
+:root {
+  color-scheme: light dark;
+
+  /* Brand constants (style_guide.html v3) */
+  --navy-dark: #060C18;
+  --navy-mid: #09162D;
+  --blue-core: #2363FF;
+  --blue-deep: #0C2D78;
+  --green-sig: #00E6A4;
+  --green-deep: #009674;
+
+  /* Theme tokens: light, dark */
+  --bg:        light-dark(#FFFFFF, #060C18);
+  --surface:   light-dark(#F3F6FC, #09162D);
+  --surface-2: light-dark(#E7EDF8, #0F2142);
+  --line:      light-dark(#D9E1EE, #1A2942);
+  --line-2:    light-dark(#B9C6DB, #2A3D5E);
+  --ink:       light-dark(#09162D, #F5F8FC);
+  --muted:     light-dark(#4A5A77, #8B9EBF);
+  --blue:      light-dark(#1F55E0, #6F9BFF);
+  --green:     light-dark(#007A5E, #00E6A4);
+  --danger:    light-dark(#B42318, #FF8A7A);
+  --warn:      light-dark(#9A5B00, #F2B84B);
+  --on-blue:   #FFFFFF;
+  --on-green:  #04261C;
+  --grad:      linear-gradient(90deg, #2363FF, #00E6A4);
+  --focus:     light-dark(#2363FF, #00E6A4);
+
+  /* Pinyin tone colours */
+  --tone1: light-dark(#1F55E0, #7FA2FF);
+  --tone2: light-dark(#007A5E, #2EE8B2);
+  --tone3: light-dark(#9A5B00, #F2B84B);
+  --tone4: light-dark(#B42318, #FF8A7A);
+  --tone5: var(--muted);
+
+  /* Type */
+  --f-body: "Anuphan", "Kanit", system-ui, sans-serif;
+  --f-latin: "Kanit", "Anuphan", system-ui, sans-serif;
+  --f-zh: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --f-ja: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+
+  /* Scale: four sizes */
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: clamp(32px, 5vw, 44px);
+
+  /* Shape and space */
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --gap: clamp(16px, 2.4vw, 24px);
+  --band: clamp(28px, 4vw, 56px);
+  --shadow: 0 1px 0 var(--line), 0 8px 24px -16px rgb(6 12 24 / .35);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
