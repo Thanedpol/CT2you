@@ -19,7 +19,11 @@ async function getJson(path) {
 }
 
 export async function loadMeta() {
-  meta ??= await getJson('meta.json');
+  if (!meta) {
+    const m = await getJson('meta.json');
+    if (!m.en) throw new Error('Dictionary files are not on this host');
+    meta = m;
+  }
   return meta;
 }
 

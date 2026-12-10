@@ -16,6 +16,8 @@ let token = 0;          // drops results of a search the user has already typed 
 let debounce = 0;
 
 const enc = encodeURIComponent;
+// The full site, which also hosts the dictionary files (a copy elsewhere may ship without them).
+const SITE = 'https://thanedpol.github.io/CT2you/';
 const wordHref = (lang, word) => `#dict/${lang}/${enc(word)}`;
 
 function routeParams() {
@@ -63,7 +65,15 @@ function renderSearch(el) {
     if (lead) lead.textContent = t('dict.lead', { en: fmt(m.en.count), zh: fmt(m.zh.count), ja: fmt(m.ja.heads) });
   }).catch(() => {
     const lead = el.querySelector('#d-lead');
-    if (lead) lead.textContent = t('dict.loadError');
+    const box = el.querySelector('#d-results');
+    if (location.href.startsWith(SITE)) {
+      if (lead) lead.textContent = t('dict.loadError');
+    } else {
+      // A copy without the dictionary files: point to the main site instead of a search that cannot work.
+      lead?.remove();
+      el.querySelector('.dict-bar')?.remove();
+      if (box) box.innerHTML = offsite();
+    }
   });
 
   const run = () => runSearch(results);
@@ -131,8 +141,17 @@ async function runSearch(box) {
           </li>`).join('')}
       </ul>`;
   } catch {
-    if (my === token) box.innerHTML = `<div class="empty"><h2>${esc(t('dict.loadError'))}</h2></div>`;
+    if (my === token) box.innerHTML = location.href.startsWith(SITE) ? `<div class="empty"><h2>${esc(t('dict.loadError'))}</h2></div>` : offsite();
   }
+}
+
+function offsite() {
+  return `
+    <div class="empty">
+      <h2>${esc(t('dict.offsite'))}</h2>
+      <p>${esc(t('dict.offsiteHelp'))}</p>
+      <a class="btn btn-primary" href="${SITE}#dict" target="_blank" rel="noopener">${esc(t('dict.openSite'))}</a>
+    </div>`;
 }
 
 // ---------- detail ----------
@@ -144,7 +163,7 @@ async function renderDetail(el, { lang, word }) {
   try {
     entry = await lookup(lang, word);
   } catch {
-    if (my === token) el.innerHTML = `${backLink()}<div class="empty"><h2>${esc(t('dict.loadError'))}</h2></div>`;
+    if (my === token) el.innerHTML = backLink() + (location.href.startsWith(SITE) ? `<div class="empty"><h2>${esc(t('dict.loadError'))}</h2></div>` : offsite());
     return;
   }
   if (my !== token) return;
