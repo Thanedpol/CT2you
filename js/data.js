@@ -51,4 +51,25 @@ export function searchTerms({ q = '', domain = 'all', level = 0 } = {}) {
 }
 
 export const domainById = (id) => DB.domains.find((d) => d.id === id);
+
+/** Topics grouped for display: [{ id, label, domains: [...] }]. Data without groups gets one group. */
+export function groupedDomains() {
+  const groups = DB.groups?.length ? DB.groups : [{ id: 'all', label: null }];
+  return groups
+    .map((g) => ({ ...g, domains: DB.domains.filter((d) => (d.group ?? 'all') === g.id || (!DB.groups?.length)) }))
+    .filter((g) => g.domains.length);
+}
+
+/** Where the news words come from: one link per outlet, newest first. */
+export function newsSources(limit = 5) {
+  const byOutlet = new Map();
+  for (const t of DB.terms) {
+    const s = t.source;
+    if (!s?.url) continue;
+    const outlet = s.title.split(',')[0].trim();
+    const prev = byOutlet.get(outlet);
+    if (!prev || s.date > prev.date) byOutlet.set(outlet, { outlet, url: s.url, date: s.date });
+  }
+  return [...byOutlet.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}
 export const langById = (code) => DB.languages.find((l) => l.code === code);

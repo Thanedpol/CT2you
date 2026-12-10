@@ -2,7 +2,7 @@
 
 import { esc } from '../util.js';
 import { t, label } from '../i18n.js';
-import { LANG_CODES } from '../data.js';
+import { LANG_CODES, groupedDomains } from '../data.js';
 import { speak } from '../speech.js';
 import { renderZh } from '../pron.js';
 import { termBlock, speakBtn, langLabel, toast } from '../components.js';
@@ -166,15 +166,19 @@ function topicsHTML(ctx) {
         <h2 id="topics-title">${esc(t('home.topicsTitle', { n: db.domains.length }))}</h2>
         <p class="lead">${esc(t('home.topicsLead'))}</p>
       </header>
-      <ul class="topics plain">
-        ${db.domains.map((d, i) => `
-          <li class="reveal" style="--i:${i % 6}">
-            <button type="button" class="topic" data-topic="${esc(d.id)}">
-              <span>${esc(label(d.label))}</span>
-              <span class="topic-count num">${esc(t('home.topicCount', { n: (db.byDomain[d.id] ?? []).length }))}</span>
-            </button>
-          </li>`).join('')}
-      </ul>
+      ${groupedDomains().map((g) => `
+        <section class="topic-group" aria-label="${esc(label(g.label))}">
+          ${g.label ? `<h3 class="topic-group-title reveal">${esc(label(g.label))}</h3>` : ''}
+          <ul class="topics plain">
+            ${g.domains.map((d, i) => `
+              <li class="reveal" style="--i:${i % 6}">
+                <button type="button" class="topic" data-topic="${esc(d.id)}">
+                  <span>${esc(label(d.label))}</span>
+                  <span class="topic-count num">${esc(t('home.topicCount', { n: (db.byDomain[d.id] ?? []).length }))}</span>
+                </button>
+              </li>`).join('')}
+          </ul>
+        </section>`).join('')}
     </div>
   </section>`;
 }

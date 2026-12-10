@@ -7,7 +7,7 @@
 import { esc, today } from '../util.js';
 import { t, label, getUi } from '../i18n.js';
 import { getState, saveJourney, clearAll } from '../store.js';
-import { LANG_CODES, domainById } from '../data.js';
+import { LANG_CODES, domainById, groupedDomains } from '../data.js';
 import { planWeeks, dailyNew, MINUTE_OPTIONS } from '../srs.js';
 import { canDictate } from '../speech.js';
 import { termBlock, langLabel, toast } from '../components.js';
@@ -16,12 +16,12 @@ const STEPS = ['native', 'target', 'goal', 'domains', 'level', 'time', 'summary'
 const QUESTION_STEPS = STEPS.length - 1;
 const GOALS = ['work', 'exam', 'travel', 'research', 'news', 'everyday'];
 const GOAL_DOMAINS = {
-  work: ['business', 'tech', 'daily'],
-  exam: ['daily', 'science', 'travel'],
+  work: ['business', 'jobs', 'daily'],
+  exam: ['daily', 'school', 'science'],
   travel: ['travel', 'food', 'places'],
   research: ['science', 'ai', 'medicine'],
-  news: ['news', 'people', 'law'],
-  everyday: ['daily', 'food', 'travel'],
+  news: ['news', 'people', 'society'],
+  everyday: ['daily', 'food', 'feelings'],
 };
 const METHODS = ['read', 'listen', 'write', 'speak'];
 
@@ -103,10 +103,14 @@ function stepBody(name, ctx) {
       return `<div class="options">${GOALS.map((g) => opt('data-goal', g, draft.goal === g, t(`goal.${g}`), t(`goal.${g}D`))).join('')}</div>`;
     case 'domains': {
       const rec = GOAL_DOMAINS[draft.goal] ?? [];
-      return `<div class="chips" role="group" aria-label="${esc(t('j.domains.q'))}">${db.domains.map((d) => `
-        <button type="button" class="chip" data-toggle-domain="${esc(d.id)}" aria-pressed="${draft.domains.includes(d.id)}">
-          ${esc(label(d.label))}${rec.includes(d.id) ? ` <span class="rec">${esc(t('j.rec'))}</span>` : ''}
-        </button>`).join('')}</div>`;
+      return groupedDomains().map((g) => `
+        <fieldset class="chip-group">
+          ${g.label ? `<legend>${esc(label(g.label))}</legend>` : `<legend class="sr">${esc(t('j.domains.q'))}</legend>`}
+          <div class="chips">${g.domains.map((d) => `
+            <button type="button" class="chip" data-toggle-domain="${esc(d.id)}" aria-pressed="${draft.domains.includes(d.id)}">
+              ${esc(label(d.label))} <span class="count">${(db.byDomain[d.id] ?? []).length}</span>${rec.includes(d.id) ? ` <span class="rec">${esc(t('j.rec'))}</span>` : ''}
+            </button>`).join('')}</div>
+        </fieldset>`).join('');
     }
     case 'level': {
       const cards = `<div class="options">${[1, 2, 3].map((n) => opt('data-level', n, draft.level === n, t(`level.${n}`), t(`level.${n}d`))).join('')}</div>`;

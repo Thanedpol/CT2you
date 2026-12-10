@@ -25,18 +25,24 @@ css/
   mascot.css          ปิ๊ป มาสคอต: ลอย กะพริบตา โบกมือ พูด (CSS ล้วน ปิดเองเมื่อผู้ใช้ตั้ง reduced motion)
   home.css            หน้าแรก: hero, แถบคำเลื่อน, การ์ดคำอ่าน, เส้นทาง 3 สถานี, หมวด
 js/
-  app.js              boot, hash router (#home #path #practice #glossary #journey), click delegation กลาง
+  app.js              boot, hash router (#home #path #practice #glossary #dict #journey, พารามิเตอร์ต่อท้ายด้วย /), click delegation กลาง
   i18n.js             ข้อความหน้าเว็บ ไทย/อังกฤษ
   store.js            state + localStorage  ← จุดเปลี่ยนไปใช้ backend (read/write)
   srs.js              spaced repetition (Leitner 7 กล่อง), แผน 4 สัปดาห์, สร้างชุดฝึก  — pure functions
   data.js             โหลด data/terms.json, index, ค้นหา  ← จุดเปลี่ยนไปใช้ API (DATA_URL)
+  dict.js             โหลดพจนานุกรมใหญ่ใน dict/ ทีละไฟล์ (shard) ตามตัวอักษรที่ค้น
   pron.js             พินอินสีตามวรรณยุกต์, ฟุริงานะ, ตรวจคำตอบ, เทียบเสียงพูด
   speech.js           เสียงอ่าน (browser voice → Claude tts) และ dictation
   components.js       HTML builder ที่ใช้ซ้ำ, dialog รายละเอียดคำ
   util.js             escape, วันที่แบบ local, levenshtein
   mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
-  views/              home.js, path.js, practice.js, glossary.js, journey.js
-data/terms.json       คลังศัพท์ 127 คำ 12 หมวด
+  views/              home.js, path.js, practice.js, glossary.js, dict.js, journey.js
+data/terms.json       คลังศัพท์ที่คัดเอง 1,492 คำ 25 หมวด 4 กลุ่ม พร้อมคำอธิบายและตัวอย่าง 4 ภาษา
+dict/                 พจนานุกรมอังกฤษ จีนตัวย่อ ญี่ปุ่น (สร้างด้วย tools/build-dict.py ห้ามแก้มือ)
+tools/
+  validate-terms.mjs  ตรวจ data/terms.json และไฟล์ batch
+  merge-terms.mjs     รวมไฟล์ batch เข้า terms.json (ตัดคำซ้ำ เขียนคำละบรรทัด)
+  build-dict.py       แปลงข้อมูลเปิดเป็น dict/
 ```
 
 แต่ละ view export `render(el, ctx)` และอาจมี `onEnter()`, `onLeave()`, `onKey(e)`, `fullBleed`
@@ -53,7 +59,8 @@ router ล้าง handler (`el.onclick` ฯลฯ) ก่อน render ทุ�
   "th": { "text": "โมเดลภาษาขนาดใหญ่", "rom": "moo-deen paa-sǎa kà-nàat-yài" },
   "zh": { "text": "大语言模型", "pinyin": "dà yǔ yán mó xíng" },
   "ja": { "text": "大規模言語モデル", "kana": "だいきぼげんごモデル", "romaji": "daikibo gengo moderu" },
-  "example": { "en": "...", "th": "..." },
+  "explain": { "th": "อธิบายแบบเป็นกันเอง", "en": "plain explanation" },
+  "example": { "en": "...", "th": "...", "zh": "...", "ja": "..." },
   "note": { "th": "...", "en": "..." },
   "source": { "title": "...", "url": "https://...", "date": "YYYY-MM-DD" }
 }
@@ -64,13 +71,35 @@ router ล้าง handler (`el.onclick` ฯลฯ) ก่อน render ทุ�
 - `zh.pinyin` เว้นวรรคทีละพยางค์ และจำนวนพยางค์ต้องเท่ากับจำนวนตัวจีน (ชื่อคนที่มี `·` ให้ใส่ `·` ในพินอินตรงตำแหน่งเดียวกัน)
 - `ja.kana` ใส่เฉพาะคำที่มีคันจิ คำที่เป็นคานะล้วนให้เว้นว่าง
 - `th.rom` ใช้ระบบ Paiboon (ก = g, ป = bp, ต = dt) พร้อมเครื่องหมายวรรณยุกต์
-- `example`, `note`, `source` ไม่บังคับ; `source.url` ต้องขึ้นต้นด้วย `https://`
+- `explain`, `example`, `note`, `source` ไม่บังคับ; `source.url` ต้องขึ้นต้นด้วย `https://`
+- `example.zh` ใช้จีนตัวย่อเท่านั้น
 
 ตรวจไฟล์ได้ด้วย
 
 ```powershell
-node -e "const d=require('./data/terms.json');const h=/\p{Script=Han}/u;for(const t of d.terms){const c=[...t.zh.text].filter(x=>h.test(x)).length,s=t.zh.pinyin.split(/\s+/).filter(x=>x!=='·').length;if(c!==s)console.log(t.id)}"
+node tools/validate-terms.mjs
 ```
+
+## พจนานุกรม (dict/)
+
+หน้า `#dict` ค้นได้ 3 ภาษา และเปิดหน้าคำ `#dict/<en|zh|ja>/<คำ>` ที่มีความหมาย ตัวอย่างประโยค คำที่ความหมายเหมือนและตรงข้าม (กดต่อได้) และคำแปลไทย/จีน/ญี่ปุ่น
+ถ้าคำนั้นมีในคลังศัพท์ด้วย จะมีปุ่มเปิดคำอธิบายภาษาไทยแบบเต็ม
+
+| ภาษา | ที่มา | สัญญาอนุญาต |
+|---|---|---|
+| อังกฤษ ความหมาย คำเหมือน คำตรงข้าม | Princeton WordNet 3.0 | WordNet License |
+| คำแปลไทย จีน ญี่ปุ่นของ WordNet | Open Multilingual Wordnet (Thai WordNet, Chinese Open Wordnet, Japanese WordNet) | NICT / wordnet licenses |
+| IPA อังกฤษ | CMU Pronouncing Dictionary | BSD-2-Clause |
+| จีน (ตัวย่อเท่านั้น) | CC-CEDICT | CC BY-SA 4.0 |
+| ญี่ปุ่น | JMdict (EDRDG) | CC BY-SA 4.0 |
+
+สร้างใหม่ ให้ดาวน์โหลดไฟล์ต้นทางไว้ในโฟลเดอร์แยก (ดูรายชื่อไฟล์ที่หัว `tools/build-dict.py`) แล้วรัน
+
+```powershell
+python -I tools/build-dict.py <โฟลเดอร์ไฟล์ต้นทาง>
+```
+
+กติกาการแบ่งไฟล์ (bucket) อยู่ทั้งใน `build-dict.py` และ `js/dict.js` แก้ต้องแก้คู่กัน
 
 ## เสียงและไมค์
 

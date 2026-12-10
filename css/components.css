@@ -181,3 +181,6 @@ dialog::backdrop { background: rgb(6 12 24 / .6); backdrop-filter: blur(2px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.explain p { font-size: var(--fs-md); line-height: 1.7; }
+.example-line p:lang(zh-Hans), .example-line p:lang(ja) { font-size: 1.05em; }
+.dict-link { font-size: var(--fs-sm); }

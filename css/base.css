@@ -94,7 +94,7 @@ main { flex: 1; outline: none; }
 
 /* Footer */
 .site-footer { border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: var(--fs-sm); }
-.footer-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: var(--gap); padding-block: 36px 24px; }
+.footer-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: var(--gap); padding-block: 36px 24px; }
 .footer-grid h2 { font-size: var(--fs-sm); color: var(--ink); margin-bottom: 10px; }
 .footer-grid li + li { margin-top: 6px; }
 .footer-brand { font: 600 var(--fs-md)/1.4 var(--f-latin); color: var(--ink); margin-bottom: 6px; }

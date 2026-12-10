@@ -153,6 +153,8 @@
 .line-stop p { color: var(--muted); max-width: 32ch; }
 
 /* Topics */
+.topic-group + .topic-group { margin-top: 28px; }
+.topic-group-title { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin-bottom: 12px; }
 .topics { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
 .topic {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

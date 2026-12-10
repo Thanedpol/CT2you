@@ -326,7 +326,7 @@ function cardBody(term, lang, native, tagHtml) {
   return `${top}
     <div class="meaning-box">
       <p class="meaning-main">${meaningText(term, lang, native)}</p>
-      ${exampleBlock(term)}
+      ${exampleBlock(term, [lang, native], 2)}
       ${noteBlock(term)}
     </div>
     <div class="grade">

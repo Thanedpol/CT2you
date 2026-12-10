@@ -3,7 +3,7 @@
 import { $, $$, esc, today, formatDate } from './util.js';
 import { t, setUi, getUi, applyStatic } from './i18n.js';
 import { initStore, getState, subscribe, setUiLang, toggleStar } from './store.js';
-import { loadData, db } from './data.js';
+import { loadData, db, newsSources } from './data.js';
 import { streak } from './srs.js';
 import { initSpeech, speak, canDictate } from './speech.js';
 import { ICON, openTermDialog, langLabel, toast } from './components.js';
@@ -12,8 +12,9 @@ import * as path from './views/path.js';
 import * as practice from './views/practice.js';
 import * as glossary from './views/glossary.js';
 import * as journey from './views/journey.js';
+import * as dict from './views/dict.js';
 
-const ROUTES = { home, path, practice, glossary, journey };
+const ROUTES = { home, path, practice, glossary, dict, journey };
 const DEFAULT_ROUTE = 'home';
 let routeName = null;
 
@@ -44,9 +45,9 @@ function makeCtx() {
   };
 }
 
-/** Route from the hash. An unknown hash (an in-page anchor) keeps the current view. */
+/** Route from the hash (#name or #name/params). An unknown hash (an in-page anchor) keeps the current view. */
 const currentRoute = () => {
-  const name = location.hash.slice(1);
+  const name = location.hash.slice(1).split('/')[0];
   if (ROUTES[name]) return name;
   return name && routeName ? routeName : DEFAULT_ROUTE;
 };
@@ -68,7 +69,8 @@ function render(routeChanged) {
 
 function onRouteChange() {
   const name = currentRoute();
-  if (name === routeName) { render(false); return; }
+  // Same view, new params (#dict/en/word): scroll up. An in-page anchor: stay put.
+  if (name === routeName) { render(location.hash.slice(1).split('/')[0] === name); return; }
   ROUTES[routeName]?.onLeave?.();
   routeName = name;
   ROUTES[name].onEnter?.();
@@ -90,6 +92,11 @@ function updateHeader() {
       count: data.terms.length,
       date: formatDate(data.updated, getUi() === 'th' ? 'th-TH' : 'en-GB'),
     });
+    const sources = newsSources();
+    if (sources.length) {
+      $('#footer-sources').innerHTML = sources
+        .map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.outlet)}</a></li>`).join('');
+    }
   }
 }
 

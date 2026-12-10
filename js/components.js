@@ -73,11 +73,13 @@ export function meaningText(term, shown, native) {
   return `<span lang="${LANG_ATTR[l]}">${esc(term[l].text)}</span>`;
 }
 
-export function exampleBlock(term) {
+/** Example sentence in the languages it has; the ones in `first` lead, at most `max` lines. */
+export function exampleBlock(term, first = [], max = 4) {
   if (!term.example) return '';
-  const lines = ['en', 'th']
+  const lines = [...new Set([...first, 'en', 'th', 'zh', 'ja'])]
     .filter((l) => term.example[l])
-    .map((l) => `<div class="example-line"><button type="button" class="icon-btn" data-speak-text="${esc(term.example[l])}" data-lang="${l}" aria-label="${esc(t('a11y.listen', { word: term.example[l] }))}">${ICON.speaker}</button><p lang="${l}">${esc(term.example[l])}</p></div>`)
+    .slice(0, max)
+    .map((l) => `<div class="example-line"><button type="button" class="icon-btn" data-speak-text="${esc(term.example[l])}" data-lang="${l}" aria-label="${esc(t('a11y.listen', { word: term.example[l] }))}">${ICON.speaker}</button><p lang="${LANG_ATTR[l]}">${esc(term.example[l])}</p></div>`)
     .join('');
   return `<div class="example">${lines}</div>`;
 }
@@ -114,8 +116,10 @@ export function openTermDialog(termId, { native, target }) {
             <dd>${speakBtn(term, l)}</dd>
           </div>`).join('')}
       </dl>
-      ${term.example ? `<section class="example"><h3>${esc(t('dlg.example'))}</h3>${exampleBlock(term)}</section>` : ''}
-      ${noteBlock(term)}
+      ${term.explain ? `<section class="explain"><h3>${esc(t('dlg.explain'))}</h3><p>${esc(label(term.explain))}</p></section>` : ''}
+      ${term.example ? `<section class="example"><h3>${esc(t('dlg.example'))}</h3>${exampleBlock(term, [target, native])}</section>` : ''}
+      ${noteRepeats(term) ? '' : noteBlock(term)}
+      ${dictLink(term, target)}
       ${src && /^https:\/\//.test(src.url) ? `<p class="source">${esc(t('dlg.source'))} <a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.title)}</a>, ${esc(formatDate(src.date, getUi() === 'th' ? 'th-TH' : 'en-GB'))}</p>` : ''}
       ${showTones ? toneKey() : ''}
     </div>`;
@@ -123,6 +127,19 @@ export function openTermDialog(termId, { native, target }) {
     if (e.target === dlg || e.target.closest('[data-close]')) dlg.close();
   };
   if (!dlg.open) dlg.showModal();
+}
+
+/** A person's short note is already covered by the explanation, so the dialog shows it once. */
+function noteRepeats(term) {
+  if (!term.note || !term.explain) return false;
+  return term.domain === 'people' || term.explain.th.startsWith(term.note.th.slice(0, 12));
+}
+
+/** Link to the full dictionary entry (Thai words go through English). */
+function dictLink(term, target) {
+  const lang = target === 'th' ? 'en' : target;
+  const word = term[lang].text;
+  return `<p class="dict-link"><a href="#dict/${lang}/${encodeURIComponent(lang === 'en' ? word.toLowerCase() : word)}">${esc(t('dlg.dict', { word }))}</a></p>`;
 }
 
 function toneKey() {

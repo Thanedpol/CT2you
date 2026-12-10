@@ -2,11 +2,13 @@
 
 import { esc } from '../util.js';
 import { t, label } from '../i18n.js';
-import { searchTerms, LANG_CODES } from '../data.js';
+import { searchTerms, LANG_CODES, groupedDomains } from '../data.js';
 import { ICON, termBlock, meaningText, speakBtn, starBtn, domainTag, langLabel } from '../components.js';
 import { startSession } from './practice.js';
 
+const PAGE = 60;
 const filters = { q: '', domain: 'all', level: 0, show: null };
+let limit = PAGE;
 
 /** Open the glossary on one topic (used by the home page). */
 export function showDomain(id) {
@@ -34,20 +36,27 @@ export function render(el, ctx) {
         ${LANG_CODES.map((l) => `<button type="button" data-show="${l}" aria-pressed="${l === show}">${esc(langLabel(l))}</button>`).join('')}
       </div>
       <label>
+        <span class="sr">${esc(t('glo.domains'))}</span>
+        <select id="gdomain" class="input">
+          <option value="all" ${filters.domain === 'all' ? 'selected' : ''}>${esc(t('glo.all'))} (${db.terms.length})</option>
+          ${groupedDomains().map((g) => `<optgroup label="${esc(label(g.label) || t('glo.domains'))}">${g.domains.map((d) => `<option value="${esc(d.id)}" ${filters.domain === d.id ? 'selected' : ''}>${esc(label(d.label))} (${(db.byDomain[d.id] ?? []).length})</option>`).join('')}</optgroup>`).join('')}
+        </select>
+      </label>
+      <label>
         <span class="sr">${esc(t('glo.level'))}</span>
         <select id="glevel" class="input">
           ${[0, 1, 2, 3].map((n) => `<option value="${n}" ${filters.level === n ? 'selected' : ''}>${esc(t(`level.${n}`))}</option>`).join('')}
         </select>
       </label>
     </div>
-    <div class="chips" role="group" aria-label="${esc(t('glo.domains'))}">
-      <button type="button" class="chip" data-domain="all" aria-pressed="${filters.domain === 'all'}">${esc(t('glo.all'))} <span class="count">${db.terms.length}</span></button>
-      ${db.domains.map((d) => `<button type="button" class="chip" data-domain="${esc(d.id)}" aria-pressed="${filters.domain === d.id}">${esc(label(d.label))} <span class="count">${(db.byDomain[d.id] ?? []).length}</span></button>`).join('')}
-    </div>
     <div id="g-results"></div>`;
 
   const results = el.querySelector('#g-results');
-  const draw = () => drawResults(results, ctx);
+  // A filter change starts again from the first page.
+  const draw = (keepLimit = false) => {
+    if (!keepLimit) limit = PAGE;
+    drawResults(results, ctx);
+  };
   draw();
 
   el.oninput = (e) => {
@@ -55,22 +64,21 @@ export function render(el, ctx) {
   };
   el.onchange = (e) => {
     if (e.target.id === 'glevel') { filters.level = Number(e.target.value); draw(); }
+    if (e.target.id === 'gdomain') { filters.domain = e.target.value; draw(); }
   };
   el.onclick = (e) => {
-    const chip = e.target.closest('[data-domain]');
     const showBtn = e.target.closest('[data-show]');
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (chip) {
-      filters.domain = chip.dataset.domain;
-      el.querySelectorAll('[data-domain]').forEach((b) => b.setAttribute('aria-pressed', String(b === chip)));
-      draw();
-    } else if (showBtn) {
+    if (showBtn) {
       filters.show = showBtn.dataset.show;
       el.querySelectorAll('[data-show]').forEach((b) => b.setAttribute('aria-pressed', String(b === showBtn)));
       draw();
     } else if (act === 'clear') {
       Object.assign(filters, { q: '', domain: 'all', level: 0 });
       ctx.rerender();
+    } else if (act === 'more') {
+      limit += PAGE;
+      draw(true);
     } else if (act === 'practise-domain') {
       startSession(ctx, { domain: filters.domain });
     }
@@ -95,12 +103,13 @@ function drawResults(box, ctx) {
       <span>${esc(t('glo.count', { n: list.length }))}</span>
       ${filters.domain !== 'all' ? `<button type="button" class="btn btn-green" data-act="practise-domain">${esc(t('glo.practice'))}</button>` : ''}
     </div>
-    <ul class="terms">${list.map((term) => `
+    <ul class="terms">${list.slice(0, limit).map((term) => `
       <li class="term-row">
         <button type="button" class="term-main" data-open="${esc(term.id)}" data-show-lang="${show}">
           ${termBlock(term, show, j.native, 'md')}
           <span class="meaning">${meaningText(term, show, j.native)}</span>
         </button>
         <div class="row-side">${domainTag(term.domain)}${speakBtn(term, show)}${starBtn(term)}</div>
-      </li>`).join('')}</ul>`;
+      </li>`).join('')}</ul>
+    ${list.length > limit ? `<div class="more-row"><button type="button" class="btn" data-act="more">${esc(t('glo.more', { n: Math.min(PAGE, list.length - limit), left: list.length - limit }))}</button></div>` : ''}`;
 }
