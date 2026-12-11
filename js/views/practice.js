@@ -2,7 +2,7 @@
 
 import { esc, today, shuffle } from '../util.js';
 import { t, label } from '../i18n.js';
-import { getState, setOption, recordReview } from '../store.js';
+import { getState, setOption, recordReview, setLevel } from '../store.js';
 import { buildSession, kindsFor, estimateMinutes, GRADE } from '../srs.js';
 import { isCorrect, spokenMatch, firstChar } from '../pron.js';
 import { speak, canDictate, startListening, stopListening } from '../speech.js';
@@ -267,7 +267,7 @@ function renderIdle(el, ctx) {
 
   el.onclick = (e) => {
     const lv = e.target.closest('[data-level-pick]');
-    if (lv) { setOption('level', Number(lv.dataset.levelPick)); rerender(); return; }
+    if (lv) { setLevel(Number(lv.dataset.levelPick)); rerender(); return; }
     if (e.target.closest('[data-start]')) startSession(ctx);
     const d = e.target.closest('[data-domain]');
     if (d) startSession(ctx, { domain: d.dataset.domain });

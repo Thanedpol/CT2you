@@ -5,7 +5,7 @@ import { esc, shuffle } from '../util.js';
 import { t, tIn, getUi } from '../i18n.js';
 import { loadGrammar, langById } from '../data.js';
 import { ICON, langLabel, levelPicker } from '../components.js';
-import { getState, setOption, recordLesson } from '../store.js';
+import { getState, setOption, recordLesson, setLevel } from '../store.js';
 import { pinyinLine } from '../pron.js';
 
 const LANGS = ['en', 'zh', 'ja'];
@@ -129,7 +129,7 @@ function renderList(el, ctx, tabs) {
     const g = e.target.closest('[data-glang]');
     if (g) { pick = g.dataset.glang; ctx.rerender(); return; }
     const lv = e.target.closest('[data-level-pick]');
-    if (lv) { setOption('level', Number(lv.dataset.levelPick)); ctx.rerender(); }
+    if (lv) { setLevel(Number(lv.dataset.levelPick)); ctx.rerender(); }
   };
 }
 

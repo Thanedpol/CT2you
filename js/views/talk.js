@@ -6,7 +6,7 @@ import { esc, shuffle, similarity } from '../util.js';
 import { t, label } from '../i18n.js';
 import { LANG_CODES, groupedDomains, domainById, loadDialogues } from '../data.js';
 import { ICON, langLabel, toast, levelPicker } from '../components.js';
-import { getState, setOption } from '../store.js';
+import { getState, setLevel } from '../store.js';
 import { pinyinLine, normalize } from '../pron.js';
 import { speak, canDictate, startListening, stopListening } from '../speech.js';
 
@@ -99,7 +99,7 @@ function renderList(el, ctx) {
   };
   el.onclick = (e) => {
     const lv = e.target.closest('[data-level-pick]');
-    if (lv) { setOption('level', Number(lv.dataset.levelPick)); ctx.rerender(); }
+    if (lv) { setLevel(Number(lv.dataset.levelPick)); ctx.rerender(); }
   };
 }
 

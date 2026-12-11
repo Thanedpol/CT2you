@@ -78,6 +78,15 @@ function update(mutate) {
 // ----- Actions -----
 export const setUiLang = (lang) => update((s) => { s.ui = lang; });
 export const setOption = (name, value) => update((s) => { s[name] = value; });
+
+/**
+ * The one level setting (0 all, 1–3), shared by the journey, practice, conversations and grammar.
+ * A specific level also becomes the journey's level, so the weekly plan follows it.
+ */
+export const setLevel = (n) => update((s) => {
+  s.level = n;
+  if (n && s.journey) s.journey.level = n;
+});
 export const saveJourney = (journey) => update((s) => { s.journey = journey; });
 
 export function clearAll() {

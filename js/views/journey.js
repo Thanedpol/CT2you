@@ -1,18 +1,23 @@
-// Custom journey wizard: native language, target, goal, topics, level (with a quick check),
-// daily time and practice types, then a summary with a 4-week plan.
+// Custom journey wizard, four short questions then a summary:
+//   1. language to practise (the explaining language sits under it, preset from the interface)
+//   2. goal, which picks recommended topics on the same page (all topics fold out below)
+//   3. level (shared with practice, conversations and grammar; a quick check helps)
+//   4. minutes a day
+// The summary shows the 4-week plan and lets the learner tick practice types directly.
 //
 // Journey shape saved to the store:
 // { native, target, goal, domains: string[], level: 1|2|3, minutes, methods: string[], start: "YYYY-MM-DD" }
+// The level picked here is also the app-wide level (state.level, where 0 means all levels).
 
 import { esc, today } from '../util.js';
 import { t, label, getUi } from '../i18n.js';
-import { getState, saveJourney, clearAll } from '../store.js';
+import { getState, saveJourney, setLevel, clearAll } from '../store.js';
 import { LANG_CODES, domainById, groupedDomains } from '../data.js';
 import { planWeeks, dailyNew, MINUTE_OPTIONS } from '../srs.js';
 import { canDictate } from '../speech.js';
 import { termBlock, langLabel, toast } from '../components.js';
 
-const STEPS = ['native', 'target', 'goal', 'domains', 'level', 'time', 'summary'];
+const STEPS = ['target', 'topics', 'level', 'time', 'summary'];
 const QUESTION_STEPS = STEPS.length - 1;
 const GOALS = ['work', 'exam', 'travel', 'research', 'news', 'everyday'];
 const GOAL_DOMAINS = {
@@ -30,38 +35,43 @@ let step = 0;
 let placement = null;     // null, or { known: Set<termId> }
 let confirmClear = false;
 let focusHeading = false;
+let showAllTopics = false;
 
 function freshDraft() {
   const native = getUi() === 'th' ? 'th' : 'en';
-  return { native, target: native === 'th' ? 'en' : 'th', goal: null, domains: [], level: 1, minutes: 10, methods: ['read', 'listen', 'write'] };
+  return { native, target: native === 'th' ? 'en' : 'th', goal: null, domains: [], level: 1, minutes: 10, methods: METHODS.filter((m) => m !== 'speak' || canDictate()) };
 }
 
 /** Called by the router each time the view is opened. */
 export function onEnter() {
   const saved = getState().journey;
   draft = saved ? { ...saved, domains: [...saved.domains], methods: [...saved.methods] } : freshDraft();
+  // One level for the whole app: start from the level the learner last picked anywhere.
+  // A saved journey shows the current app-wide level (0 = all levels); a new one starts at beginner unless a level was picked.
+  draft.level = saved ? getState().level : getState().level || 1;
   step = saved ? STEPS.length - 1 : 0;
   placement = null;
   confirmClear = false;
+  showAllTopics = false;
 }
 
 const sameList = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 function valid(name) {
   switch (name) {
-    case 'native': return LANG_CODES.includes(draft.native);
-    case 'target': return LANG_CODES.includes(draft.target) && draft.target !== draft.native;
-    case 'goal': return GOALS.includes(draft.goal);
-    case 'domains': return draft.domains.length > 0;
-    case 'level': return [1, 2, 3].includes(draft.level);
-    case 'time': return MINUTE_OPTIONS.includes(draft.minutes) && draft.methods.length > 0;
-    default: return STEPS.slice(0, QUESTION_STEPS).every(valid);
+    case 'target': return LANG_CODES.includes(draft.native) && LANG_CODES.includes(draft.target) && draft.target !== draft.native;
+    case 'topics': return GOALS.includes(draft.goal) && draft.domains.length > 0;
+    case 'level': return [0, 1, 2, 3].includes(draft.level);
+    case 'time': return MINUTE_OPTIONS.includes(draft.minutes);
+    case 'methods': return draft.methods.length > 0;
+    default: return STEPS.slice(0, QUESTION_STEPS).every(valid) && valid('methods');
   }
 }
 
 function goTo(i) {
   step = Math.max(0, Math.min(STEPS.length - 1, i));
   placement = null;
+  showAllTopics = false;
   focusHeading = true;
 }
 
@@ -95,25 +105,44 @@ const opt = (attr, value, pressed, title, desc = '', big = '') => `
 function stepBody(name, ctx) {
   const { db } = ctx;
   switch (name) {
-    case 'native':
-      return `<div class="options">${LANG_CODES.map((l) => opt('data-native', l, draft.native === l, langLabel(l), '', db.languages.find((x) => x.code === l)?.native)).join('')}</div>`;
-    case 'target':
-      return `<div class="options">${LANG_CODES.filter((l) => l !== draft.native).map((l) => opt('data-target', l, draft.target === l, langLabel(l), '', db.languages.find((x) => x.code === l)?.native)).join('')}</div>`;
-    case 'goal':
-      return `<div class="options">${GOALS.map((g) => opt('data-goal', g, draft.goal === g, t(`goal.${g}`), t(`goal.${g}D`))).join('')}</div>`;
-    case 'domains': {
+    case 'target': {
+      const langOpt = (attr, l, on) => opt(attr, l, on, langLabel(l), '', db.languages.find((x) => x.code === l)?.native);
+      return `
+        <div class="options">${LANG_CODES.filter((l) => l !== draft.native).map((l) => langOpt('data-target', l, draft.target === l)).join('')}</div>
+        <div class="sub-q native-q">
+          <h2 id="native-label">${esc(t('j.native.q'))}</h2>
+          <div class="chips" role="group" aria-labelledby="native-label">${LANG_CODES.map((l) => `
+            <button type="button" class="chip" data-native="${l}" aria-pressed="${draft.native === l}">${esc(langLabel(l))}</button>`).join('')}</div>
+        </div>`;
+    }
+    case 'topics': {
       const rec = GOAL_DOMAINS[draft.goal] ?? [];
-      return groupedDomains().map((g) => `
-        <fieldset class="chip-group">
-          ${g.label ? `<legend>${esc(label(g.label))}</legend>` : `<legend class="sr">${esc(t('j.domains.q'))}</legend>`}
-          <div class="chips">${g.domains.map((d) => `
-            <button type="button" class="chip" data-toggle-domain="${esc(d.id)}" aria-pressed="${draft.domains.includes(d.id)}">
-              ${esc(label(d.label))} <span class="count">${(db.byDomain[d.id] ?? []).length}</span>${rec.includes(d.id) ? ` <span class="rec">${esc(t('j.rec'))}</span>` : ''}
-            </button>`).join('')}</div>
-        </fieldset>`).join('');
+      const chip = (id) => {
+        const d = domainById(id);
+        return `
+          <button type="button" class="chip" data-toggle-domain="${esc(id)}" aria-pressed="${draft.domains.includes(id)}">
+            ${esc(label(d?.label))} <span class="count">${(db.byDomain[id] ?? []).length}</span>${rec.includes(id) ? ` <span class="rec">${esc(t('j.rec'))}</span>` : ''}
+          </button>`;
+      };
+      // Recommended topics plus anything already picked, so the choice stays visible when the list is folded.
+      const shortList = [...new Set([...rec, ...draft.domains])];
+      return `
+        <div class="options options-compact">${GOALS.map((g) => opt('data-goal', g, draft.goal === g, t(`goal.${g}`), t(`goal.${g}D`))).join('')}</div>
+        ${draft.goal ? `
+          <section class="sub-q">
+            <h2 id="topics-label">${esc(t('j.domains.q'))}</h2>
+            <p class="muted">${esc(t('j.domains.help'))}</p>
+            ${showAllTopics ? '' : `<div class="chips" role="group" aria-labelledby="topics-label">${shortList.map(chip).join('')}</div>`}
+            <button type="button" class="link-btn" data-act="all-topics" aria-expanded="${showAllTopics}">${esc(t(showAllTopics ? 'j.topicsLess' : 'j.topicsAll', { n: groupedDomains().reduce((k, g) => k + g.domains.length, 0) }))}</button>
+            ${showAllTopics ? groupedDomains().map((g) => `
+              <fieldset class="chip-group">
+                ${g.label ? `<legend>${esc(label(g.label))}</legend>` : `<legend class="sr">${esc(t('j.domains.q'))}</legend>`}
+                <div class="chips">${g.domains.map((d) => chip(d.id)).join('')}</div>
+              </fieldset>`).join('') : ''}
+          </section>` : ''}`;
     }
     case 'level': {
-      const cards = `<div class="options">${[1, 2, 3].map((n) => opt('data-level', n, draft.level === n, t(`level.${n}`), t(`level.${n}d`))).join('')}</div>`;
+      const cards = `<div class="options">${[1, 2, 3, 0].map((n) => opt('data-level', n, draft.level === n, t(`level.${n}`), t(`level.${n}d`))).join('')}</div>`;
       if (!placement) return `${cards}<div><button type="button" class="link-btn" data-act="test">${esc(t('j.test'))}</button></div>`;
       const terms = placementTerms(db);
       const result = placementLevel(db);
@@ -129,14 +158,7 @@ function stepBody(name, ctx) {
         </section>`;
     }
     case 'time':
-      return `
-        <div class="options">${MINUTE_OPTIONS.map((m) => opt('data-minutes', m, draft.minutes === m, t('j.minutes', { m }), t('j.perDay', { n: dailyNew(m) }))).join('')}</div>
-        <div class="sub-q">
-          <h2>${esc(t('j.methods'))}</h2>
-          <div class="chips" role="group" aria-label="${esc(t('j.methods'))}">${METHODS.map((m) => `
-            <button type="button" class="chip" data-method="${m}" aria-pressed="${draft.methods.includes(m)}">${esc(t(`method.${m}`))}</button>`).join('')}</div>
-          ${draft.methods.includes('speak') && !canDictate() ? `<p class="hint">${esc(t('kind.speakOff'))}</p>` : ''}
-        </div>`;
+      return `<div class="options">${MINUTE_OPTIONS.map((m) => opt('data-minutes', m, draft.minutes === m, t('j.minutes', { m }), t('j.perDay', { n: dailyNew(m) }))).join('')}</div>`;
     default:
       return summaryBody(ctx);
   }
@@ -144,22 +166,30 @@ function stepBody(name, ctx) {
 
 function summaryBody(ctx) {
   const { db } = ctx;
-  const weeks = planWeeks(draft);
+  // "All levels" still needs a starting point for the weekly plan.
+  const weeks = planWeeks({ ...draft, level: draft.level || 1 });
   const pool = db.terms.filter((x) => draft.domains.includes(x.domain)).length;
   const row = (k, v, goto) => `<li><span>${esc(t(k))}</span><span>${esc(v)}</span><button type="button" class="link-btn" data-goto="${goto}">${esc(t('j.edit'))}</button></li>`;
   const names = (ids) => ids.map((id) => label(domainById(id)?.label)).join(' · ');
   return `
     <ul class="plan-facts">
-      ${row('j.sum.lang', t('j.sum.langV', { target: langLabel(draft.target), native: langLabel(draft.native) }), 1)}
-      ${row('j.sum.goal', draft.goal ? t(`goal.${draft.goal}`) : '', 2)}
-      ${row('j.sum.domains', names(draft.domains), 3)}
-      ${row('j.sum.level', t(`level.${draft.level}`), 4)}
-      ${row('j.sum.time', t('j.sum.timeV', { m: draft.minutes, n: dailyNew(draft.minutes) }), 5)}
-      ${row('j.sum.methods', draft.methods.map((m) => t(`method.${m}`)).join(' · '), 5)}
+      ${row('j.sum.lang', t('j.sum.langV', { target: langLabel(draft.target), native: langLabel(draft.native) }), 0)}
+      ${row('j.sum.goal', draft.goal ? t(`goal.${draft.goal}`) : '', 1)}
+      ${row('j.sum.domains', names(draft.domains), 1)}
+      ${row('j.sum.level', t(`level.${draft.level}`), 2)}
+      ${row('j.sum.time', t('j.sum.timeV', { m: draft.minutes, n: dailyNew(draft.minutes) }), 3)}
     </ul>
     <section class="sub-q">
+      <h2 id="methods-label">${esc(t('j.methods'))}</h2>
+      <p class="muted">${esc(t('j.methodsHelp'))}</p>
+      <div class="chips" role="group" aria-labelledby="methods-label">${METHODS.map((m) => `
+        <button type="button" class="chip" data-method="${m}" aria-pressed="${draft.methods.includes(m)}">${esc(t(`method.${m}`))}</button>`).join('')}</div>
+      ${draft.methods.includes('speak') && !canDictate() ? `<p class="hint">${esc(t('kind.speakOff'))}</p>` : ''}
+      ${draft.methods.length ? '' : `<p class="hint">${esc(t('j.methodsNone'))}</p>`}
+    </section>
+    <section class="sub-q">
       <h2>${esc(t('j.sum.weeks'))}</h2>
-      <ol class="plan-weeks">${weeks.map((w, i) => `<li><strong>${esc(t('route.week', { n: i + 1 }))}</strong><span>${esc(names(w.focus))}</span><span class="muted">${esc(t(`level.${w.level}`))}</span></li>`).join('')}</ol>
+      <ol class="plan-weeks">${weeks.map((w, i) => `<li><strong>${esc(t('route.week', { n: i + 1 }))}</strong><span>${esc(names(w.focus))}</span>${draft.level ? `<span class="muted">${esc(t(`level.${w.level}`))}</span>` : ''}</li>`).join('')}</ol>
       <p class="muted">${esc(t('j.sum.pool', { n: pool }))}</p>
     </section>`;
 }
@@ -223,7 +253,7 @@ function onClick(e, ctx) {
     const i = draft.domains.indexOf(d.toggleDomain);
     if (i >= 0) draft.domains.splice(i, 1);
     else draft.domains.push(d.toggleDomain);
-  } else if (d.level) {
+  } else if (d.level !== undefined) {
     draft.level = Number(d.level);
   } else if (d.known) {
     if (placement.known.has(d.known)) placement.known.delete(d.known);
@@ -234,6 +264,8 @@ function onClick(e, ctx) {
     const i = draft.methods.indexOf(d.method);
     if (i >= 0) draft.methods.splice(i, 1);
     else draft.methods.push(d.method);
+  } else if (d.act === 'all-topics') {
+    showAllTopics = !showAllTopics;
   } else if (d.goto) {
     goTo(Number(d.goto));
   } else if (d.act === 'next' && valid(STEPS[step])) {
@@ -271,12 +303,12 @@ function save() {
     target: draft.target,
     goal: draft.goal,
     domains: [...draft.domains],
-    level: draft.level,
     minutes: draft.minutes,
     methods: [...draft.methods],
     start: prev && prev.target === draft.target ? prev.start : today(),
   };
-  const ok = saveJourney(journey);
+  const ok = saveJourney({ ...journey, level: draft.level || prev?.level || 1 });
+  setLevel(draft.level);
   toast(ok ? t('j.saved') : t('j.saveFail'));
   location.hash = '#path';
 }
