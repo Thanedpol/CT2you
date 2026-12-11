@@ -32,7 +32,9 @@ export function initSpeech(changed) {
 function browserVoice(lang) {
   if (!('speechSynthesis' in window)) return null;
   const want = VOICE_LANG[lang];
-  const voices = window.speechSynthesis.getVoices();
+  let voices = window.speechSynthesis.getVoices();
+  // Offline, a network voice (such as Chrome's "Google" voices) stays silent: use one installed on the device.
+  if (navigator.onLine === false && voices.some((v) => v.localService)) voices = voices.filter((v) => v.localService);
   const norm = (v) => v.lang.replace('_', '-');
   return voices.find((v) => norm(v) === want)
     ?? voices.find((v) => norm(v).toLowerCase().startsWith(`${lang}-`))

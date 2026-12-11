@@ -129,6 +129,23 @@ export function clearAll() {
 }
 
 
+/**
+ * Words that moved to another topic got new ids (data/terms.json "moved": { old: new }).
+ * Carry the learner's stars and review history over to the new ids. Saves only when something changed.
+ */
+export function migrateIds(moved = {}) {
+  const has = (id) => Object.hasOwn(moved, id);
+  const idOf = (key) => key.slice(0, key.lastIndexOf(':'));
+  if (!state.starred.some(has) && !Object.keys(state.cards).some((k) => has(idOf(k)))) return;
+  update((s) => {
+    s.starred = [...new Set(s.starred.map((id) => moved[id] ?? id))];
+    s.cards = Object.fromEntries(Object.entries(s.cards).map(([key, card]) => {
+      const id = idOf(key);
+      return [has(id) ? moved[id] + key.slice(id.length) : key, card];
+    }));
+  });
+}
+
 export function recordReview(termId, lang, grade, day) {
   return update((s) => {
     const key = cardKey(termId, lang);

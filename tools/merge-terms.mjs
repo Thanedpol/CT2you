@@ -5,10 +5,9 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { KEEP_BOTH } from './keep-both.mjs';
 
 const FILE = fileURLToPath(new URL('../data/terms.json', import.meta.url));
-// English words with different meanings in different topics: keep both entries.
-const KEEP_BOTH = new Set(['patient', 'launch', 'go', 'date']);
 
 const data = JSON.parse(readFileSync(FILE, 'utf8'));
 const ids = new Set(data.terms.map((t) => t.id));

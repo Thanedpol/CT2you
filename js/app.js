@@ -2,10 +2,11 @@
 
 import { $, $$, esc, today, formatDate } from './util.js';
 import { t, setUi, getUi, applyStatic } from './i18n.js';
-import { initStore, getState, subscribe, setUiLang, toggleStar, onSaveError, STORE_KEY } from './store.js';
+import { initStore, getState, subscribe, setUiLang, toggleStar, onSaveError, migrateIds, STORE_KEY } from './store.js';
 import { loadData, db, newsSources } from './data.js';
 import { streak } from './srs.js';
 import { initSpeech, speak, canDictate } from './speech.js';
+import { initOffline, isOffline } from './offline.js';
 import { ICON, openTermDialog, langLabel, toast } from './components.js';
 import * as home from './views/home.js';
 import * as path from './views/path.js';
@@ -132,6 +133,10 @@ function updateHeader() {
   el.hidden = n === 0;
   el.innerHTML = n ? `${ICON.pulse}<span>${esc(t('header.streak', { n }))}</span>` : '';
   for (const b of $$('[data-ui]')) b.setAttribute('aria-pressed', String(b.dataset.ui === getUi()));
+  const net = $('#net-status');
+  net.hidden = !isOffline();
+  net.textContent = isOffline() ? t('net.offline') : '';
+  net.title = isOffline() ? t('net.offlineHelp') : '';
 }
 
 /** Footer word count, date and news sources: only when the data loads or the interface language changes. */
@@ -221,6 +226,7 @@ function onCapsChange() {
 function onStorage(e) {
   if (e.key !== STORE_KEY) return;
   initStore();
+  migrateIds(db()?.moved);
   updateHeader();
   if (!(routeName === 'practice' && practice.isRunning())) render(false);
 }
@@ -250,10 +256,12 @@ async function boot() {
     showLoadError(err);
     return;
   }
+  migrateIds(db().moved);
 
   if (!booted) {
     booted = true;
     initSpeech(onCapsChange);
+    initOffline({ onStatus: updateHeader, onReady: () => toast(t('toast.offlineReady')) });
     window.addEventListener('hashchange', onRouteChange);
     document.addEventListener('click', onGlobalClick);
     document.addEventListener('keydown', onGlobalKey);

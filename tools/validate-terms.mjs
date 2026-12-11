@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KEEP_BOTH } from './keep-both.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // TERMS_FILE checks another copy of terms.json (used to check a set of edits before they are applied).
@@ -111,11 +112,12 @@ function checkExampleReadings(id, ex) {
     if (!str(ex.pinyin)) err(id, 'example.pinyin missing');
     else {
       const han = [...ex.zh].filter((c) => HAN.test(c)).length;
-      const syl = ex.pinyin.trim().split(/\s+/).filter((s) => s !== '·' && !ex.zh.includes(s));
+      // Latin words and numbers in the sentence (SIM, PM2.5, Claude) are copied whole and not counted.
+      const copied = new Set(ex.zh.match(/[0-9A-Za-z][0-9A-Za-z.%]*/g) ?? []);
+      const syl = ex.pinyin.trim().split(/\s+/).filter((s) => s !== '·' && !copied.has(s));
       if (syl.length !== han) err(id, `example.pinyin has ${syl.length} syllables for ${han} characters`);
-      // Tokens copied from the sentence (B5, SIM, 2024) are not pinyin, so they may hold digits.
-      if (ex.pinyin.trim().split(/\s+/).some((s) => !ex.zh.includes(s) && /[a-zü][1-5]$/i.test(s))) err(id, 'example.pinyin must use tone marks, not numbers');
-      if (ex.pinyin.trim().split(/\s+/).some((s) => !ex.zh.includes(s) && /[，。？！、：；“”,.?!;:]/.test(s)) || HAN.test(ex.pinyin)) err(id, 'example.pinyin must not contain punctuation or characters');
+      if (syl.some((s) => /[a-zü][1-5]$/i.test(s))) err(id, 'example.pinyin must use tone marks, not numbers');
+      if (syl.some((s) => /[，。？！、：；“”,.?!;:]/.test(s)) || HAN.test(ex.pinyin)) err(id, 'example.pinyin must not contain punctuation or characters');
     }
   }
   if (str(ex.ja)) {
@@ -139,7 +141,7 @@ function register(t, where) {
   if (seenEn.has(keyAny)) {
     const other = seenEn.get(keyAny);
     if (other.key === key) err(t.id, `duplicate word "${t.en.text}" (also ${other.id})`);
-    else warn(t.id, `"${t.en.text}" also appears as ${other.id} in another topic`);
+    else if (!KEEP_BOTH.has(keyAny)) warn(t.id, `"${t.en.text}" also appears as ${other.id} in another topic (add it to keep-both.mjs if the meaning differs)`);
   } else seenEn.set(keyAny, { id: t.id, key });
 }
 
@@ -147,6 +149,11 @@ if (!files.length) {
   for (const t of base.terms) { checkTerm(t); register(t, 'data/terms.json'); }
   const known = new Set(base.domains.map((d) => d.id));
   for (const t of base.terms) if (!known.has(t.domain)) err(t.id, `domain "${t.domain}" is not listed in domains[]`);
+  // "moved" maps old ids to new ones so learners keep their progress: an old id is never reused.
+  for (const [from, to] of Object.entries(base.moved ?? {})) {
+    if (seenIds.has(from)) err(from, `moved to ${to}, so this id must not be used again`);
+    if (!seenIds.has(to)) err(from, `moved to ${to}, which does not exist`);
+  }
 } else {
   for (const t of base.terms) register(t, 'data/terms.json');
   for (const f of files) {

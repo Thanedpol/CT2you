@@ -135,3 +135,8 @@ main { flex: 1; outline: none; }
   .streak { display: none; }
   .header-row { min-height: 56px; }
 }
+
+/* Shown only while the connection is down; the title explains what still works. */
+.net-status { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; cursor: help; }
+.net-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.net-status[hidden] { display: none; }

@@ -17,6 +17,9 @@ python -m http.server 5180 --bind 127.0.0.1
 
 ```
 index.html            โครงหน้า header / nav / main > article#view / footer, dialog, toast
+sw.js                 service worker เก็บไฟล์เว็บไว้ในเครื่องให้ใช้ออฟไลน์ได้ (รายการไฟล์สร้างด้วย tools/build-sw.mjs)
+manifest.webmanifest  ข้อมูลสำหรับติดตั้งเป็นแอป (ชื่อ สี ไอคอน)
+icons/                ไอคอนแอป svg, 192, 512, maskable 512 และ apple-touch-icon 180
 css/
   tokens.css          สีแบรนด์ Thankful, ฟอนต์, ขนาด (light-dark สำหรับธีมสว่าง/มืด)
   base.css            reset, typography, header, nav (มือถือเป็น bottom tab), footer
@@ -33,6 +36,7 @@ js/
   dict.js             โหลดพจนานุกรมใหญ่ใน dict/ ทีละไฟล์ (shard) ตามตัวอักษรที่ค้น
   pron.js             พินอินสีตามวรรณยุกต์, ฟุริงานะ, ตรวจคำตอบ, เทียบเสียงพูด
   speech.js           เสียงอ่าน (browser voice → Claude tts) และ dictation
+  offline.js          ลงทะเบียน sw.js และบอกสถานะออฟไลน์ที่ header
   components.js       HTML builder ที่ใช้ซ้ำ, dialog รายละเอียดคำ
   util.js             escape, วันที่แบบ local, levenshtein
   mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
@@ -52,6 +56,7 @@ tools/
   validate-grammar.mjs / merge-grammar.mjs  ตรวจและรวมบทเรียนไวยากรณ์
   build-dict.py       แปลงข้อมูลเปิดเป็น dict/
   build-thai-index.mjs  สร้างดัชนีค้นด้วยความหมายไทย (dict/th/) ใหม่จาก dict/en/ ไม่ต้องใช้ไฟล์ต้นทาง
+  build-sw.mjs        เขียนรายการไฟล์ที่ sw.js เก็บไว้ใช้ออฟไลน์ และตั้งเวอร์ชันจาก hash ของไฟล์ (รันก่อน deploy ทุกครั้ง)
 ```
 
 แต่ละ view export `render(el, ctx)` และอาจมี `onEnter()`, `onLeave()`, `onKey(e)`, `fullBleed`
@@ -96,6 +101,8 @@ router ล้าง handler (`el.onclick` ฯลฯ) ก่อน render ทุ�
   - `pinyin`: หนึ่งพยางค์ต่อหนึ่งตัวจีน ไม่มีเครื่องหมายวรรคตอน เขียน 一/不 ตามเสียงที่พูดจริง (yí gè, bú shì) ตัวอักษรละตินหรือตัวเลขในประโยค (SIM, PM2.5) คัดลอกมาเป็นคำเดียวตามเดิม
   - `kana`: ประโยคญี่ปุ่นทั้งประโยคเป็นคานะ ไม่มีคันจิ
   - `romaji`: เฮปเบิร์นพร้อมขีดเสียงยาว (ō, ū) ชื่อสถานที่ขึ้นต้นด้วยตัวใหญ่
+- คำอังกฤษเดียวกันอยู่สองหมวดได้เมื่อความหมายต่างกัน (date ผลไม้ / date วันที่) ให้เพิ่มคำนั้นใน `tools/keep-both.mjs`
+- ย้ายคำไปหมวดอื่นแล้ว id เปลี่ยน ให้ใส่ `"moved": { "id เก่า": "id ใหม่" }` ไว้บนสุดของ terms.json แอปจะย้ายดาวและประวัติการทวนของผู้เรียนไปที่ id ใหม่เอง ห้ามใช้ id เก่าซ้ำ
 
 ตรวจไฟล์ได้ด้วย
 
@@ -169,6 +176,18 @@ node tools/validate-dialogues.mjs
 - ฝึกพูด: ใช้ความสามารถ `dictation` ของ claude.ai (Chrome หรือแอป Claude บนเดสก์ท็อป) ถ้าไม่มี แบบฝึกพูดจะถูกข้ามอัตโนมัติ
 - ถ้าย้ายไป host เอง ให้แทน `startListening` ใน `speech.js` ด้วย Web Speech API (`SpeechRecognition`)
 
+## ใช้ออฟไลน์
+
+`sw.js` เก็บไฟล์ไว้ 3 ที่ (Cache Storage)
+- `ct2you-site-<hash>`: ไฟล์เว็บและ data ทั้งหมด เก็บตั้งแต่เปิดครั้งแรก ดึงจากเน็ตก่อนเสมอ (ผู้ใช้ออนไลน์ได้ของใหม่ทันที) ถ้าเน็ตหลุดหรือช้าเกิน 4 วินาทีจึงใช้ของที่เก็บไว้
+- `ct2you-dict-v1`: ไฟล์พจนานุกรมที่ผู้ใช้เคยค้น ใช้ของในเครื่องก่อนแล้วอัปเดตเบื้องหลัง เก็บไม่เกิน 400 ไฟล์
+- `ct2you-fonts-v1`: Google Fonts ที่เบราว์เซอร์เคยโหลด
+
+ชื่อ `ct2you-site-<hash>` มาจาก hash ของไฟล์ทั้งหมด แก้ไฟล์ไหนก็ตาม hash เปลี่ยน เบราว์เซอร์จะเก็บชุดใหม่แล้วลบชุดเก่าเอง
+ถ้าลืมรัน `node tools/build-sw.mjs` ผู้ใช้ออนไลน์ยังได้ของใหม่ แต่หน้าที่ยังไม่ได้เปิดอาจเป็นของเก่าตอนออฟไลน์
+ใน claude.ai (หน้าเว็บอยู่ใน frame) จะไม่ลงทะเบียน service worker
+ตอนออฟไลน์ `speech.js` เลือกเสียงที่ติดตั้งในเครื่อง (`localService`) เพราะเสียงออนไลน์อย่าง "Google" ของ Chrome จะไม่ออกเสียง
+
 ## ความคืบหน้า
 
 เก็บใน `localStorage` key `thankful-lingo:v1` ต่อเบราว์เซอร์ ถ้าจะ sync ข้ามเครื่อง เปลี่ยน `read()` / `write()` ใน `store.js`
@@ -178,12 +197,13 @@ node tools/validate-dialogues.mjs
 
 ## Deploy (GitHub Pages)
 
-เป็นไฟล์ static ทั้งหมด ไม่ต้อง build
+เป็นไฟล์ static ทั้งหมด ไม่ต้อง build แต่ต้องอัปเดตรายการไฟล์ออฟไลน์ก่อน push
 ไฟล์ `.nojekyll` บอก Pages ให้เสิร์ฟไฟล์ตามที่เป็น
 
-1. push ขึ้น branch `main`
-2. ใน repo ไปที่ Settings → Pages → Build and deployment
-3. Source เลือก Deploy from a branch, Branch เลือก `main` และโฟลเดอร์ `/ (root)` แล้วกด Save
+1. รัน `node tools/build-sw.mjs` แล้ว commit `sw.js` ด้วย (อัปเดตรายการไฟล์ที่เก็บไว้ใช้ออฟไลน์)
+2. push ขึ้น branch `main`
+3. ใน repo ไปที่ Settings → Pages → Build and deployment
+4. Source เลือก Deploy from a branch, Branch เลือก `main` และโฟลเดอร์ `/ (root)` แล้วกด Save
 
 บน GitHub Pages ไม่มีความสามารถ `tts` / `dictation` ของ claude.ai
 เสียงอ่านจะใช้เสียงที่เครื่องมี ส่วนแบบฝึกพูดจะถูกข้ามจนกว่าจะเพิ่ม Web Speech API ใน `speech.js`

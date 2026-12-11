@@ -23,10 +23,10 @@ const GOALS = ['work', 'exam', 'travel', 'research', 'news', 'everyday'];
 const GOAL_DOMAINS = {
   work: ['business', 'jobs', 'daily'],
   exam: ['daily', 'school', 'science'],
-  travel: ['travel', 'food', 'places'],
+  travel: ['travel', 'food', 'shopping', 'places'],
   research: ['science', 'ai', 'medicine'],
   news: ['news', 'people', 'society'],
-  everyday: ['daily', 'food', 'feelings'],
+  everyday: ['daily', 'food', 'feelings', 'family'],
 };
 const METHODS = ['read', 'listen', 'write', 'speak'];
 

@@ -6,6 +6,7 @@ import { esc, LANG_ATTR, decodeParam } from '../util.js';
 import { t } from '../i18n.js';
 import { db } from '../data.js';
 import { ICON } from '../components.js';
+import { isOffline } from '../offline.js';
 import { renderZh, pinyinLine } from '../pron.js';
 import { loadMeta, lookup, search, gist, scriptOf, readingOf, thaiOf } from '../dict.js';
 
@@ -146,8 +147,14 @@ async function runSearch(box) {
           </li>`).join('')}
       </ul>`;
   } catch {
-    if (my === token) box.innerHTML = location.href.startsWith(SITE) ? `<div class="empty"><h2>${esc(t('dict.loadError'))}</h2></div>` : offsite();
+    if (my === token) box.innerHTML = failed();
   }
+}
+
+/** Why a search or word could not load: no connection, a broken load, or a copy without the dictionary. */
+function failed() {
+  if (isOffline()) return `<div class="empty"><h2>${esc(t('dict.offline'))}</h2><p>${esc(t('dict.offlineHelp'))}</p></div>`;
+  return location.href.startsWith(SITE) ? `<div class="empty"><h2>${esc(t('dict.loadError'))}</h2></div>` : offsite();
 }
 
 function offsite() {
@@ -168,7 +175,7 @@ async function renderDetail(el, { lang, word }) {
   try {
     entry = await lookup(lang, word);
   } catch {
-    if (my === token) el.innerHTML = backLink() + (location.href.startsWith(SITE) ? `<div class="empty"><h2>${esc(t('dict.loadError'))}</h2></div>` : offsite());
+    if (my === token) el.innerHTML = backLink() + failed();
     return;
   }
   if (my !== token) return;

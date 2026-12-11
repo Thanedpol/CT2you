@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thankful ฝึกภาษา</title>
 <meta name="claude:search" content="A vocabulary trainer for English, Thai, Chinese and Japanese with pronunciation for every word: IPA, Thai romanization, tone-coloured pinyin and furigana with romaji. Learners set up a custom journey by goal, domain and daily time, then practise with flashcards, listening, typing and speaking drills. Includes a glossary of specialist terms in AI, science, law, medicine and business, plus people's and place names. Dark navy and blue-green design, like a transit route of daily stations.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#060C18" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=Kanit:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
@@ -30,6 +35,7 @@
       <span class="brand-sub" data-i18n="brand.sub">ฝึกภาษา</span>
     </a>
     <div class="header-tools">
+      <p class="net-status" id="net-status" role="status" hidden></p>
       <p class="streak" id="streak" hidden></p>
       <div class="seg seg-sm" role="group" data-i18n-aria="a11y.uiLang" aria-label="ภาษาของหน้าเว็บ">
         <button type="button" data-ui="th" lang="th">ไทย</button>
