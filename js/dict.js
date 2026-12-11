@@ -134,10 +134,20 @@ async function fromEnglish(target, sources, max = 15, thai = '', gen = searchGen
   // All lookups of a step go out together (shards download in parallel), then results keep their order.
   const sourceEntries = await Promise.all(sources.map(({ en }) => lookup('en', en)));
   checkpoint(gen);
+  // A Thai query puts first the English senses that carry that Thai word: "อาหาร" reaches board through
+  // its "meals provided" sense (住宿) before "a plank" (板). Other senses follow, because Open Multilingual
+  // Wordnet often has the Chinese or Japanese word on a neighbouring sense (study → 学习).
+  // Measured on 500 glossary words: this order finds the glossary's own translation most often.
+  const wordsOf = (senses) => senses.flatMap((s) => s[target] ?? []);
   const candidates = [];
+  const rest = [];
   sources.forEach(({ en, via, viaLang }, i) => {
-    for (const sense of sourceEntries[i]?.s ?? []) for (const w of sense[target] ?? []) candidates.push({ w, en, via, viaLang });
+    const senses = sourceEntries[i]?.s ?? [];
+    const matching = thai ? senses.filter((s) => (s.th ?? []).includes(via)) : [];
+    for (const w of wordsOf(matching)) candidates.push({ w, en, via, viaLang });
+    for (const w of wordsOf(senses)) rest.push({ w, en, via, viaLang });
   });
+  candidates.push(...rest);
   // Wordnet gives Chinese adjectives as "快乐的"; the dictionary lists "快乐".
   const formsOf = (w) => (target === 'zh' && w.endsWith('的') ? [w, w.slice(0, -1)] : [w]);
   const top = candidates.slice(0, 40);

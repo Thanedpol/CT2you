@@ -460,22 +460,38 @@ def thai_keys(th):
 
 
 def write_th_index(synsets, order, tha):
-    """Thai word -> English words, so Thai speakers can search in Thai."""
-    index = defaultdict(list)
+    """Thai word -> English words, so Thai speakers can search in Thai.
+
+    Ranking (tools/build-thai-index.mjs applies the same rule to an existing dict/):
+      1. pairs the curated glossary confirms (its "hammer" entry is ค้อน, so hammer before malleus)
+      2. the Thai word itself, before a match found by dropping a prefix (ผู้เรียน also answers เรียน)
+      3. English words whose main sense carries the Thai word ("อาหาร": food before board)
+      4. more WordNet senses first (water before semen for น้ำ)
+      5. earlier sense, earlier Thai word in it, single words before phrases, shorter
+    """
+    terms = json.loads((ROOT / 'data' / 'terms.json').read_text(encoding='utf-8'))['terms']
+    glossary = {(t['en']['text'].lower(), t['th']['text']) for t in terms}
+    best = defaultdict(dict)        # thai -> {english: (stripped, sense, thai_pos)}
     for sid, words in tha[0].items():
         if sid not in synsets:
             continue
-        en = [w for w in synsets[sid]['words'] if w in order]
-        for th in words:
-            for key in thai_keys(th):
-                index[key].extend(en)
+        for w in synsets[sid]['words']:
+            if w not in order:
+                continue
+            si = order[w].index(sid) if sid in order[w] else len(order[w])
+            for ti, th in enumerate(words):
+                for k, key in enumerate(thai_keys(th)):
+                    cur = (1 if k else 0, si, ti)
+                    if w not in best[key] or cur < best[key][w]:
+                        best[key][w] = cur
     files = defaultdict(dict)
-    for th, en in index.items():
-        # Common words first: a word with more WordNet senses is usually more common (happy before fly high).
-        files[f'{ord(th[0]):04x}'][th] = sorted(uniq(en), key=lambda w: (-len(order[w]), len(w)))[:8]
+    for th, m in best.items():
+        rank = lambda w: ((w.lower(), th) not in glossary, m[w][0], m[w][1] > 0, -len(order[w]),
+                          m[w][1], m[w][2], ' ' in w, len(w), w)
+        files[f'{ord(th[0]):04x}'][th] = sorted(m, key=rank)[:12]
     for b, obj in files.items():
         dump(OUT / 'th' / f'{b}.json', obj)
-    return {'count': len(index), 'files': len(files)}
+    return {'count': len(best), 'files': len(files)}
 
 
 # ---------- build: Chinese (Simplified only) ----------
