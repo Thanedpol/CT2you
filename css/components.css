@@ -83,7 +83,7 @@
 .tw-xl .tw-pron { font-size: 18px; }
 .tw-lg .tw-pron { font-size: 16px; }
 .tw ruby { ruby-position: over; }
-.tw rt { font-family: var(--f-latin); font-weight: 400; font-size: .42em; letter-spacing: 0; padding-inline: .2em; }
+.tw rt { font-family: var(--f-read); font-weight: 400; font-size: .42em; letter-spacing: 0; padding-inline: .2em; }
 .tw-sm rt, .tw-md rt { font-size: .5em; }
 .tw :lang(ja) rt { font-family: var(--f-ja); }
 .tw .sep { padding-inline: .08em; }
@@ -168,11 +168,15 @@ dialog::backdrop { background: rgb(6 12 24 / .6); backdrop-filter: blur(2px); }
 .lang-row dd { margin: 0; }
 .example { display: grid; gap: 8px; }
 .example-line { display: flex; align-items: flex-start; gap: 10px; }
-.example-line p { padding-top: 10px; }
+.example-text { display: grid; gap: 2px; padding-top: 10px; min-width: 0; }
+.example-pron { display: grid; gap: 1px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.example-pron .pin { font-size: 15px; letter-spacing: .01em; }
+.example-pron .rom { font-family: var(--f-read); }
+.hide-pron .example-pron { display: none; }
 .note { padding: 12px 16px; border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); }
 .source { font-size: var(--fs-sm); color: var(--muted); }
 .tone-key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
-.tone-key .pin span { font: 600 15px/1 var(--f-latin); }
+.tone-key .pin span { font: 600 15px/1 var(--f-read); }
 @media (max-width: 520px) {
   .lang-row { grid-template-columns: minmax(0, 1fr) auto; }
   .lang-row dt { grid-column: 1 / -1; }
@@ -182,5 +186,5 @@ dialog::backdrop { background: rgb(6 12 24 / .6); backdrop-filter: blur(2px); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .explain p { font-size: var(--fs-md); line-height: 1.7; }
-.example-line p:lang(zh-Hans), .example-line p:lang(ja) { font-size: 1.05em; }
+.example-text > p:lang(zh-Hans), .example-text > p:lang(ja) { font-size: 1.05em; }
 .dict-link { font-size: var(--fs-sm); }

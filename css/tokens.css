@@ -43,6 +43,8 @@
   /* Type */
   --f-body: "Anuphan", "Kanit", system-ui, sans-serif;
   --f-latin: "Kanit", "Anuphan", system-ui, sans-serif;
+  /* Pinyin and romaji: Kanit misplaces the macron on ā ē ī ū ō, Anuphan draws them right. */
+  --f-read: "Anuphan", system-ui, sans-serif;
   --f-zh: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --f-ja: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
 

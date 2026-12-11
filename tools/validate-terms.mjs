@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const base = JSON.parse(fs.readFileSync(path.join(root, 'data/terms.json'), 'utf8'));
+// TERMS_FILE checks another copy of terms.json (used to check a set of edits before they are applied).
+const base = JSON.parse(fs.readFileSync(process.env.TERMS_FILE || path.join(root, 'data/terms.json'), 'utf8'));
 
 export const DOMAINS = {
   daily: 'daily', travel: 'travel', food: 'food', business: 'biz', ai: 'ai', tech: 'tech',
@@ -16,6 +17,7 @@ export const DOMAINS = {
   feelings: 'feel', body: 'body', home: 'home', nature: 'nat', numbers: 'num', school: 'edu',
   jobs: 'job', sport: 'sport', finance: 'fin', marketing: 'mkt', society: 'soc', energy: 'nrg', space: 'space',
   fruit: 'fruit', veg: 'veg', spice: 'spice', dishes: 'dish', tools: 'tool',
+  family: 'fam', colors: 'color', shopping: 'shop', clothes: 'cloth', animals: 'anim', weather: 'wthr', arts: 'art',
 };
 
 const HAN = /\p{Script=Han}/u;
@@ -84,10 +86,43 @@ function checkTerm(t) {
   }
   if (t.example?.zh !== undefined && !HAN.test(t.example.zh)) err(id, 'example.zh must be Chinese');
   if (t.example?.ja !== undefined && !/[぀-ヿ㐀-鿿]/.test(t.example.ja)) err(id, 'example.ja must be Japanese');
+  if (t.example) checkExampleReadings(id, t.example);
   if (t.source) {
     if (!str(t.source.title) || !/^https:\/\//.test(t.source.url ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(t.source.date ?? '')) {
       err(id, 'source needs title, https url and YYYY-MM-DD date');
     }
+  }
+}
+
+/**
+ * Readings shown under example sentences:
+ *   say     English sentence in Thai script, like en.say ("ไอ วิ-ซิท มาย แฟม-มิ-ลี่")
+ *   pinyin  one syllable per Chinese character, tone marks, no punctuation; Latin or digits in the
+ *           sentence (SIM, 2024, Nok) are copied as their own tokens and not counted
+ *   kana    the Japanese sentence read in kana (katakana words stay katakana), no kanji
+ *   romaji  Hepburn with macrons
+ */
+function checkExampleReadings(id, ex) {
+  if (str(ex.en)) {
+    if (!str(ex.say)) err(id, 'example.say (English sentence in Thai script) missing');
+    else if (!THAI.test(ex.say) || HAN.test(ex.say)) err(id, 'example.say must be written in Thai script');
+  }
+  if (str(ex.zh)) {
+    if (!str(ex.pinyin)) err(id, 'example.pinyin missing');
+    else {
+      const han = [...ex.zh].filter((c) => HAN.test(c)).length;
+      const syl = ex.pinyin.trim().split(/\s+/).filter((s) => s !== '·' && !ex.zh.includes(s));
+      if (syl.length !== han) err(id, `example.pinyin has ${syl.length} syllables for ${han} characters`);
+      // Tokens copied from the sentence (B5, SIM, 2024) are not pinyin, so they may hold digits.
+      if (ex.pinyin.trim().split(/\s+/).some((s) => !ex.zh.includes(s) && /[a-zü][1-5]$/i.test(s))) err(id, 'example.pinyin must use tone marks, not numbers');
+      if (ex.pinyin.trim().split(/\s+/).some((s) => !ex.zh.includes(s) && /[，。？！、：；“”,.?!;:]/.test(s)) || HAN.test(ex.pinyin)) err(id, 'example.pinyin must not contain punctuation or characters');
+    }
+  }
+  if (str(ex.ja)) {
+    if (!str(ex.kana)) err(id, 'example.kana missing');
+    else if (HAN.test(ex.kana)) err(id, 'example.kana must not contain kanji');
+    if (!str(ex.romaji)) err(id, 'example.romaji missing');
+    else if (!/^[\p{Script=Latin}\p{M}0-9\s'’.,!?;:()"“”%-]+$/u.test(ex.romaji)) err(id, 'example.romaji must be Latin');
   }
 }
 

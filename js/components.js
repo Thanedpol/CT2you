@@ -2,7 +2,7 @@
 
 import { esc, $, formatDate, LANG_ATTR } from './util.js';
 import { t, label, getUi } from './i18n.js';
-import { renderZh, renderJa } from './pron.js';
+import { renderZh, renderJa, pinyinLine } from './pron.js';
 import { db, domainById, langById, LANG_CODES } from './data.js';
 import { getState } from './store.js';
 
@@ -79,13 +79,30 @@ export function meaningText(term, shown, native) {
   return `<span lang="${LANG_ATTR[l]}">${esc(term[l].text)}</span>`;
 }
 
-/** Example sentence in the languages it has; the ones in `first` lead, at most `max` lines. */
-export function exampleBlock(term, first = [], max = 4) {
-  if (!term.example) return '';
+const HAS_KANJI = /[\u3400-\u9fff]/;
+
+/** How to read an example sentence: pinyin, kana and romaji, or English in Thai script for Thai speakers. */
+function exampleReading(ex, lang, native) {
+  if (lang === 'zh' && ex.pinyin) return pinyinLine(ex.pinyin);
+  if (lang === 'ja' && ex.romaji) {
+    const kana = ex.kana && HAS_KANJI.test(ex.ja) ? `<span lang="ja">${esc(ex.kana)}</span>` : '';
+    return `${kana}<span class="rom">${esc(ex.romaji)}</span>`;
+  }
+  if (lang === 'en' && native === 'th' && ex.say) return `<span lang="th">${esc(ex.say)}</span>`;
+  return '';
+}
+
+/** Example sentence in the languages it has, each with its reading; the ones in `first` lead, at most `max` lines. */
+export function exampleBlock(term, first = [], max = 4, native = getUi()) {
+  const ex = term.example;
+  if (!ex) return '';
   const lines = [...new Set([...first, 'en', 'th', 'zh', 'ja'])]
-    .filter((l) => term.example[l])
+    .filter((l) => ex[l])
     .slice(0, max)
-    .map((l) => `<div class="example-line"><button type="button" class="icon-btn" data-speak-text="${esc(term.example[l])}" data-lang="${l}" aria-label="${esc(t('a11y.listen', { word: term.example[l] }))}">${ICON.speaker}</button><p lang="${LANG_ATTR[l]}">${esc(term.example[l])}</p></div>`)
+    .map((l) => {
+      const reading = exampleReading(ex, l, native);
+      return `<div class="example-line"><button type="button" class="icon-btn" data-speak-text="${esc(ex[l])}" data-lang="${l}" aria-label="${esc(t('a11y.listen', { word: ex[l] }))}">${ICON.speaker}</button><div class="example-text"><p lang="${LANG_ATTR[l]}">${esc(ex[l])}</p>${reading ? `<p class="example-pron">${reading}</p>` : ''}</div></div>`;
+    })
     .join('');
   return `<div class="example">${lines}</div>`;
 }
@@ -123,7 +140,7 @@ export function openTermDialog(termId, { native, target }) {
           </div>`).join('')}
       </dl>
       ${term.explain ? `<section class="explain"><h3>${esc(t('dlg.explain'))}</h3><p>${esc(label(term.explain))}</p></section>` : ''}
-      ${term.example ? `<section class="example"><h3>${esc(t('dlg.example'))}</h3>${exampleBlock(term, [target, native])}</section>` : ''}
+      ${term.example ? `<section class="example"><h3>${esc(t('dlg.example'))}</h3>${exampleBlock(term, [target, native], 4, native)}</section>` : ''}
       ${noteRepeats(term) ? '' : noteBlock(term)}
       ${dictLink(term, target)}
       ${src && /^https:\/\//.test(src.url) ? `<p class="source">${esc(t('dlg.source'))} <a href="${esc(src.url)}" target="_blank" rel="noopener">${esc(src.title)}</a>, ${esc(formatDate(src.date, getUi() === 'th' ? 'th-TH' : 'en-GB'))}</p>` : ''}
