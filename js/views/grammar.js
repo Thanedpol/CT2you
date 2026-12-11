@@ -7,6 +7,7 @@ import { loadGrammar, langById } from '../data.js';
 import { ICON, langLabel, levelPicker } from '../components.js';
 import { getState, setOption, recordLesson, setLevel } from '../store.js';
 import { pinyinLine } from '../pron.js';
+import { BANDS, bandLabel } from '../bands.js';
 
 const LANGS = ['en', 'zh', 'ja'];
 let data = null;
@@ -95,7 +96,7 @@ function renderList(el, ctx, tabs) {
   const doneN = all.filter((l) => getState().lessons[l.id]).length;
   const numberOf = new Map(all.map((l, i) => [l.id, i + 1]));
   const basics = shown.filter((l) => l.unit === 'basics');
-  const grammarBy = [1, 2, 3].map((lv) => ({ lv, items: shown.filter((l) => l.unit === 'grammar' && l.level === lv) })).filter((g) => g.items.length);
+  const grammarBy = BANDS[lang].map(([band]) => ({ band, items: shown.filter((l) => l.unit === 'grammar' && l.band === band) })).filter((g) => g.items.length);
 
   el.innerHTML = `
     ${tabs}
@@ -111,14 +112,18 @@ function renderList(el, ctx, tabs) {
       ${readSwitch()}
     </div>
     <p class="muted gr-progress">${esc(tr('gr.progress', { done: doneN, n: all.length }))}</p>
+    ${grammarBy.length > 1 ? `
+      <nav class="gr-jump" aria-label="${esc(tr('gr.jump'))}">
+        ${grammarBy.map((g) => `<button type="button" class="chip" data-jump="${esc(g.band)}">${esc(bandLabel(g.band))}</button>`).join('')}
+      </nav>` : ''}
     ${basics.length ? `
       <section class="gr-section">
         <h2 class="results-title">${esc(tr('gr.basics'))}</h2>
         <ul class="lesson-list plain">${basics.map((l) => card(l, numberOf.get(l.id))).join('')}</ul>
       </section>` : ''}
     ${grammarBy.map((g) => `
-      <section class="gr-section">
-        <h2 class="results-title">${esc(tr('gr.grammarLevel', { level: tr(`level.${g.lv}`) }))}</h2>
+      <section class="gr-section" id="band-${esc(g.band)}" tabindex="-1">
+        <h2 class="results-title gr-band"><span class="gr-band-name">${esc(bandLabel(g.band))}</span> ${esc(tr(`band.${g.band}`))}</h2>
         <ul class="lesson-list plain">${g.items.map((l) => card(l, numberOf.get(l.id))).join('')}</ul>
       </section>`).join('')}
     ${shown.length ? '' : `<div class="empty"><h2>${esc(tr('gr.empty'))}</h2></div>`}`;
@@ -128,7 +133,14 @@ function renderList(el, ctx, tabs) {
     const g = e.target.closest('[data-glang]');
     if (g) { pick = g.dataset.glang; ctx.rerender(); return; }
     const lv = e.target.closest('[data-level-pick]');
-    if (lv) { setLevel(Number(lv.dataset.levelPick)); ctx.rerender(); }
+    if (lv) { setLevel(Number(lv.dataset.levelPick)); ctx.rerender(); return; }
+    const jump = e.target.closest('[data-jump]');
+    if (jump) {
+      // The page uses the hash for routing, so jump by scrolling instead of a #band link.
+      const target = el.querySelector(`#band-${CSS.escape(jump.dataset.jump)}`);
+      target?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+      target?.focus({ preventScroll: true });
+    }
   };
 }
 
@@ -192,7 +204,7 @@ function renderLesson(el, ctx, l) {
       <p class="talk-card-tags">
         <span class="tag">${esc(langName(l.lang))}</span>
         <span class="tag">${esc(tr(l.unit === 'basics' ? 'gr.basics' : 'gr.grammar'))}</span>
-        <span class="tag">${esc(tr(`level.${l.level}`))}</span>
+        <span class="tag">${esc(bandLabel(l.band))}</span>
       </p>
       <h1 lang="${rlang}">${esc(rl(l.title))}</h1>
       <p class="lead" lang="${rlang}">${esc(rl(l.summary))}</p>
@@ -227,7 +239,8 @@ function renderLesson(el, ctx, l) {
     const act = e.target.closest('[data-qact]')?.dataset.qact;
     const opt = e.target.closest('[data-qopt]');
     if (act === 'start' || act === 'again') {
-      quiz = { id: l.id, order: shuffle(l.quiz.map((_, k) => k)), i: 0, picked: null, right: 0 };
+      // Shuffle the questions and, inside each, the options, so the answer is never always in the same place.
+      quiz = { id: l.id, order: shuffle(l.quiz.map((_, k) => k)), opts: l.quiz.map((q) => shuffle(q.options.map((_, k) => k))), i: 0, picked: null, right: 0 };
       drawQuiz(el, l);
     } else if (opt && quiz && quiz.picked === null) {
       quiz.picked = Number(opt.dataset.qopt);
@@ -275,7 +288,8 @@ function quizBlock(l, done) {
     <h2 class="gr-ask">${esc(rl(q.ask))}</h2>
     <p class="gr-prompt" lang="${promptLang}">${esc(prompt)}</p>
     <ul class="gr-options plain">
-      ${q.options.map((o, k) => {
+      ${quiz.opts[quiz.order[quiz.i]].map((k) => {
+        const o = q.options[k];
         const state = !answered ? '' : k === q.answer ? ' is-right' : k === quiz.picked ? ' is-wrong' : '';
         return `<li><button type="button" class="gr-option${state}" data-qopt="${k}" ${answered ? 'disabled' : ''} lang="${LANG_ATTR[l.lang]}">${esc(o)}</button></li>`;
       }).join('')}

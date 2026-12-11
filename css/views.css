@@ -346,6 +346,10 @@
 .gr-progress { font-size: var(--fs-sm); margin-bottom: 8px; }
 .gr-section { margin-top: 24px; }
 .gr-section .results-title { margin-bottom: 10px; }
+.gr-section:focus { outline: none; }
+.gr-band { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.gr-band-name { font-family: var(--f-read); font-weight: 700; color: var(--ink); }
+.gr-jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .lesson-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .lesson-card {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; height: 100%;

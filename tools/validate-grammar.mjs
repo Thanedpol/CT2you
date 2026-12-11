@@ -4,6 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { BANDS, bandLevel } from '../js/bands.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LANGS = ['en', 'zh', 'ja'];
@@ -48,12 +49,14 @@ function checkExample(id, lang, ex) {
 function checkLesson(l, seen) {
   const id = l.id ?? '(no id)';
   if (!LANGS.includes(l.lang)) err(id, `lang must be one of ${LANGS.join(', ')}`);
-  if (!new RegExp(`^${l.lang}-(b|g)\\d{2}$`).test(id)) err(id, 'id must look like "zh-b01" (basics) or "zh-g01" (grammar)');
+  if (!new RegExp(`^${l.lang}-(b|g)\\d{2,3}$`).test(id)) err(id, 'id must look like "zh-b01" (basics) or "zh-g01" (grammar)');
   if (seen.has(id)) err(id, 'duplicate id');
   seen.add(id);
   if (!UNITS.includes(l.unit)) err(id, 'unit must be "basics" or "grammar"');
   else if ((l.unit === 'basics') !== /-b\d/.test(id)) err(id, 'basics ids use -b, grammar ids use -g');
-  if (![1, 2, 3].includes(l.level)) err(id, 'level must be 1, 2 or 3');
+  const bands = (BANDS[l.lang] ?? []).map(([b]) => b);
+  if (!bands.includes(l.band)) err(id, `band must be one of ${bands.join(', ')}`);
+  else if (l.level !== bandLevel(l.lang, l.band)) err(id, `level must be ${bandLevel(l.lang, l.band)} for band ${l.band}`);
   if (!pair(l.title)) err(id, 'title needs th and en');
   if (!pair(l.summary)) err(id, 'summary needs th and en');
   for (const k of ['th', 'en']) {
@@ -90,17 +93,22 @@ function checkLesson(l, seen) {
 const files = [`${ROOT}data/grammar.json`, ...process.argv.slice(2)];
 const seen = new Set();
 let count = 0;
+const lists = [];
 for (const f of files) {
-  let json;
   try {
-    json = JSON.parse(readFileSync(f, 'utf8'));
+    const json = JSON.parse(readFileSync(f, 'utf8'));
+    lists.push(Array.isArray(json) ? json : json.lessons);
   } catch (e) {
-    if (f.endsWith('data/grammar.json') && e.code === 'ENOENT') continue;
+    if (f === files[0] && e.code === 'ENOENT') { lists.push([]); continue; }
     errors.push(`${f}: ${e.message}`);
-    continue;
+    lists.push([]);
   }
-  for (const l of Array.isArray(json) ? json : json.lessons) { checkLesson(l, seen); count++; }
 }
+// A batch lesson with an id already in data/grammar.json replaces it (merge-grammar does the same),
+// so check the batch version and skip the old one instead of calling it a duplicate.
+const replaced = new Set(lists.slice(1).flat().map((l) => l?.id));
+lists[0] = lists[0].filter((l) => !replaced.has(l.id));
+for (const l of lists.flat()) { checkLesson(l, seen); count++; }
 
 for (const w of warnings) console.log(`warn  ${w}`);
 for (const e of errors) console.log(`error ${e}`);
