@@ -313,6 +313,7 @@ function renderItem(el, ctx) {
   else body = speakBody(term, lang, native, tagHtml);
 
   el.innerHTML = `
+    ${practiceTabs()}
     <div class="session">
       <div class="session-bar">
         <button type="button" class="btn btn-ghost" data-act="quit">${esc(t('session.quit'))}</button>
@@ -454,6 +455,7 @@ function renderSummary(el, ctx) {
   const missed = [...new Set(results.filter((r) => !r.ok).map((r) => r.id))].map((id) => ctx.db.byId.get(id)).filter(Boolean);
 
   el.innerHTML = `
+    ${practiceTabs()}
     <div class="summary">
       <h1>${esc(t('summary.title'))}</h1>
       <div class="summary-nums">
