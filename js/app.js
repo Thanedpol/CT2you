@@ -14,9 +14,10 @@ import * as glossary from './views/glossary.js';
 import * as journey from './views/journey.js';
 import * as dict from './views/dict.js';
 import * as talk from './views/talk.js';
-import * as words from './views/words.js';
 
-const ROUTES = { home, path, practice, talk, glossary, words, dict, journey };
+const ROUTES = { home, path, practice, talk, glossary, dict, journey };
+// Old addresses that still arrive from bookmarks: #words became part of #glossary.
+const MOVED = { words: 'glossary' };
 const DEFAULT_ROUTE = 'home';
 let routeName = null;
 
@@ -104,6 +105,8 @@ function showRenderError(el) {
 }
 
 function onRouteChange() {
+  const moved = MOVED[location.hash.slice(1).split('/')[0]];
+  if (moved) { history.replaceState(null, '', `#${moved}`); }
   const name = currentRoute();
   const dlg = $('#term-dialog');
   if (dlg?.open) dlg.close();

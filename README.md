@@ -25,7 +25,7 @@ css/
   mascot.css          ปิ๊ป มาสคอต: ลอย กะพริบตา โบกมือ พูด (CSS ล้วน ปิดเองเมื่อผู้ใช้ตั้ง reduced motion)
   home.css            หน้าแรก: hero, แถบคำเลื่อน, การ์ดคำอ่าน, เส้นทาง 3 สถานี, หมวด
 js/
-  app.js              boot, hash router (#home #path #practice #talk #glossary #words #dict #journey, พารามิเตอร์ต่อท้ายด้วย /), click delegation กลาง
+  app.js              boot, hash router (#home #path #practice #talk #glossary #dict #journey, ลิงก์เก่า #words ส่งต่อไป #glossary, พารามิเตอร์ต่อท้ายด้วย /), click delegation กลาง
   i18n.js             ข้อความหน้าเว็บ ไทย/อังกฤษ
   store.js            state + localStorage  ← จุดเปลี่ยนไปใช้ backend (read/write)
   srs.js              spaced repetition (Leitner 7 กล่อง), แผน 4 สัปดาห์, สร้างชุดฝึก  — pure functions
@@ -36,10 +36,10 @@ js/
   components.js       HTML builder ที่ใช้ซ้ำ, dialog รายละเอียดคำ
   util.js             escape, วันที่แบบ local, levenshtein
   mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
-  views/              home.js, path.js, practice.js, talk.js, glossary.js, words.js, dict.js, journey.js
+  views/              home.js, path.js, practice.js, talk.js, glossary.js, dict.js, journey.js
                       talk.js   บทสนทนา: อ่านและฟัง / ฝึกตอบ (ผู้เรียนเป็นฝ่าย b เลือกคำตอบจาก 3 ตัวเลือก ฟัง แล้วพูดตาม)
                       grammar.js พื้นฐานและไวยากรณ์ อังกฤษ จีน ญี่ปุ่น (แท็บในหน้าฝึก #practice/grammar) มีแบบทดสอบท้ายบท
-                      words.js  ค้นหาคำไว้ฝึก: ค้นคลังศัพท์ (กรองหมวด ระดับ ฝึกผลลัพธ์เป็นชุด) หรือพจนานุกรม เก็บไว้ใน "คำของฉัน"
+                      glossary.js คลังศัพท์: แท็บค้นหา (คลังศัพท์ กรองหมวด ระดับ ภาษาที่แสดง ฝึกผลลัพธ์เป็นชุด หรือพจนานุกรม) และแท็บ "คำของฉัน" (คำที่กดดาว + การ์ดทบทวนคำจากพจนานุกรม)
 data/terms.json       คลังศัพท์ที่คัดเอง แบ่งหมวดและกลุ่ม พร้อมคำอธิบายและตัวอย่าง 4 ภาษา
 data/dialogues.json   บทสนทนา 4 ภาษาทุกหมวด (หมวดละ 3 บท ระดับ 1–3)
 data/grammar.json     บทเรียนพื้นฐาน (b) และไวยากรณ์ (g) ภาษาละ 32 บท
