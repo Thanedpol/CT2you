@@ -1,12 +1,11 @@
 // Reusable HTML builders. Every value that comes from data goes through esc().
 
-import { esc, $, formatDate } from './util.js';
+import { esc, $, formatDate, LANG_ATTR } from './util.js';
 import { t, label, getUi } from './i18n.js';
 import { renderZh, renderJa } from './pron.js';
 import { db, domainById, langById, LANG_CODES } from './data.js';
 import { getState } from './store.js';
 
-const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
 
 /** The learner's level choice (shared by practice and conversations). Clicks carry data-level-pick. */
 export function levelPicker(current, labelKey = 'level.pick') {

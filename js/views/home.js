@@ -1,6 +1,6 @@
 // Home: what the platform is, how it works, and a way in. Pip the mascot greets in four languages.
 
-import { esc } from '../util.js';
+import { esc, LANG_ATTR, reduceMotion } from '../util.js';
 import { t, label } from '../i18n.js';
 import { LANG_CODES, groupedDomains } from '../data.js';
 import { speak } from '../speech.js';
@@ -18,7 +18,6 @@ const GREETINGS = [
   { lang: 'zh', text: '你好', pinyin: 'nǐ hǎo' },
   { lang: 'ja', text: 'こんにちは', pron: 'konnichiwa' },
 ];
-const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
 
 /** One word shown in all four languages to compare the pronunciation systems. */
 const SHOWCASE_ID = 'ai-01';
@@ -31,12 +30,14 @@ const TICKER = [
   ['ppl-12', 'th'], ['law-05', 'ja'], ['ppl-07', 'zh'], ['plc-07', 'ja'], ['daily-01', 'th'],
 ];
 
-const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let teardown = [];
 let greetIndex = 0;
 
+let swapTimer = 0;
+
 function cleanup() {
+  clearTimeout(swapTimer);
   for (const fn of teardown) fn();
   teardown = [];
 }
@@ -209,11 +210,11 @@ function setGreeting(el, index) {
   if (!bubble) return;
   if (reduceMotion()) { bubble.innerHTML = greetingHTML(GREETINGS[greetIndex]); return; }
   bubble.classList.add('is-swap');
-  const id = setTimeout(() => {
+  clearTimeout(swapTimer);
+  swapTimer = setTimeout(() => {
     bubble.innerHTML = greetingHTML(GREETINGS[greetIndex]);
     bubble.classList.remove('is-swap');
   }, 250);
-  teardown.push(() => clearTimeout(id));
 }
 
 function startGreetingLoop(el) {

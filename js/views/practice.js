@@ -1,6 +1,6 @@
 // Practice: idle screen, a running set (flashcard / listen-and-choose / type / speak), and the summary.
 
-import { esc, today, shuffle } from '../util.js';
+import { esc, today, shuffle, LANG_ATTR } from '../util.js';
 import { t, label } from '../i18n.js';
 import { getState, setOption, recordReview, setLevel } from '../store.js';
 import { buildSession, kindsFor, estimateMinutes, GRADE } from '../srs.js';
@@ -11,7 +11,6 @@ import {
 } from '../components.js';
 import * as grammar from './grammar.js';
 
-const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
 const ALL_KINDS = ['card', 'choice', 'type', 'speak'];
 
 let session = null;
@@ -27,11 +26,12 @@ const finished = () => session && session.i >= session.items.length;
 const rerender = () => ctxRef?.rerender();
 
 // ----- Public API -----
-export function startSession(ctx, { domain = null, ids = null } = {}) {
+/** level: override the app-wide level (the glossary passes its own filter); a list of ids ignores level. */
+export function startSession(ctx, { domain = null, ids = null, level = undefined } = {}) {
   const s = getState();
   const plan = buildSession({
     terms: ctx.db.terms, journey: ctx.journey, cards: s.cards, starred: s.starred,
-    day: today(), domain, ids, level: ids ? 0 : s.level, canSpeak: canDictate(),
+    day: today(), domain, ids, level: ids ? 0 : level ?? s.level, canSpeak: canDictate(),
   });
   if (!plan.items.length) {
     toast(t('session.empty'));
@@ -45,10 +45,16 @@ export function startSession(ctx, { domain = null, ids = null } = {}) {
 }
 
 export function onLeave() {
-  if (session?.live) stopListening();
+  if (session?.live) {
+    stopListening({ detach: true });
+    session.live = false;
+  }
   if (finished()) session = null;
   grammar.onLeave();
 }
+
+/** True while a practice set is on screen, so the app doesn't redraw it under the learner. */
+export const isRunning = () => Boolean(session && !finished() && location.hash === '#practice');
 
 const onGrammar = () => location.hash.startsWith('#practice/grammar');
 
@@ -68,7 +74,6 @@ export function render(el, ctx) {
   if (!session) renderIdle(el, ctx);
   else if (finished()) renderSummary(el, ctx);
   else renderItem(el, ctx);
-  el.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
 }
 
 export function onKey(e) {
@@ -181,18 +186,30 @@ function toggleMic() {
   session.heard = '';
   session.answered = null;
   session.live = true;
+  // Results arrive later; ignore them if the set was quit or replaced meanwhile.
+  const mine = session;
+  const current = () => session === mine;
   // startListening must run synchronously inside this click handler.
   startListening({
-    partial: (text) => { session.heard = text; rerender(); },
-    final: (text) => { session.heard = text; stopListening(); },
+    partial: (text) => {
+      if (!current()) return;
+      mine.heard = text;
+      // Update just the transcript while it streams; redraw only to add it the first time.
+      const live = document.querySelector('.view-practice .heard');
+      if (live) live.textContent = text;
+      else rerender();
+    },
+    final: (text) => { if (current()) { mine.heard = text; stopListening(); } },
     state: (state) => {
-      const wasLive = session.live;
-      session.live = state === 'listening';
-      if (wasLive && !session.live && !session.answered) evaluateSpeech();
+      if (!current()) return;
+      const wasLive = mine.live;
+      mine.live = state === 'listening';
+      if (wasLive && !mine.live && !mine.answered) evaluateSpeech();
       else rerender();
     },
   }).catch((err) => {
-    session.live = false;
+    if (!current()) return;
+    mine.live = false;
     if (err?.code === 'not_granted') toast(t('speak.denied'));
     rerender();
   });

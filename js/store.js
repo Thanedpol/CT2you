@@ -3,6 +3,7 @@
 // Every mutation goes through update(), so a remote adapter only needs these two functions.
 
 import { nextCard, cardKey } from './srs.js';
+import { today } from './util.js';
 
 const KEY = 'thankful-lingo:v1';
 
@@ -23,21 +24,41 @@ const blank = () => ({
 
 let state = blank();
 let persisted = true;
+let onSaveFail = () => {};
 const listeners = new Set();
+
+const LANGS = ['en', 'th', 'zh', 'ja'];
+const isList = (x) => Array.isArray(x) && x.every((v) => typeof v === 'string');
+
+/** A saved journey from an older version or a hand-edited store must not crash the pages that read it. */
+function cleanJourney(j) {
+  if (!j || typeof j !== 'object' || !LANGS.includes(j.native) || !LANGS.includes(j.target) || j.native === j.target) return null;
+  if (!isList(j.domains) || !j.domains.length) return null;
+  return {
+    ...j,
+    level: [1, 2, 3].includes(j.level) ? j.level : 1,
+    minutes: Number.isFinite(j.minutes) && j.minutes > 0 ? j.minutes : 10,
+    methods: isList(j.methods) && j.methods.length ? j.methods : ['read', 'listen', 'write'],
+    start: /^\d{4}-\d{2}-\d{2}$/.test(j.start) ? j.start : today(),
+  };
+}
 
 function read() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return blank();
     const s = JSON.parse(raw);
+    const journey = cleanJourney(s.journey);
     return {
       ...blank(),
       ...s,
       cards: s.cards && typeof s.cards === 'object' ? s.cards : {},
       days: s.days && typeof s.days === 'object' ? s.days : {},
-      starred: Array.isArray(s.starred) ? s.starred : [],
+      journey,
+      starred: isList(s.starred) ? s.starred : [],
       saved: Array.isArray(s.saved) ? s.saved.filter((x) => x && x.lang && x.word) : [],
-      level: [0, 1, 2, 3].includes(s.level) ? s.level : 0,
+      // Stores from before the shared level setting: take the journey's level.
+      level: [0, 1, 2, 3].includes(s.level) ? s.level : journey?.level ?? 0,
       lessons: s.lessons && typeof s.lessons === 'object' ? s.lessons : {},
       lessonLang: ['th', 'en'].includes(s.lessonLang) ? s.lessonLang : null,
     };
@@ -47,21 +68,32 @@ function read() {
 }
 
 function write() {
+  const was = persisted;
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
     persisted = true;
   } catch {
     persisted = false;
+    // Full storage or a private window: say so once, not on every answer.
+    if (was) onSaveFail();
   }
   return persisted;
 }
 
+/** Load state from storage; also called when another tab has saved newer progress. */
 export function initStore() {
   state = read();
 }
 
+/** Called once each time saving starts failing (storage full or blocked). */
+export function onSaveError(fn) {
+  onSaveFail = fn;
+}
+
+/** The storage key, so the app can react when another tab writes to it. */
+export const STORE_KEY = KEY;
+
 export const getState = () => state;
-export const isPersisted = () => persisted;
 
 export function subscribe(fn) {
   listeners.add(fn);
@@ -96,7 +128,6 @@ export function clearAll() {
   });
 }
 
-export const getCard = (termId, lang) => state.cards[cardKey(termId, lang)] ?? null;
 
 export function recordReview(termId, lang, grade, day) {
   return update((s) => {
@@ -136,6 +167,14 @@ export function recordLesson(id, right, total) {
   update((s) => {
     const prev = s.lessons[id];
     s.lessons[id] = { best: Math.max(prev?.best ?? 0, right), total, last: Date.now() };
+  });
+}
+
+/** Star many words in one save (the "keep all" button), instead of one write per word. */
+export function starMany(ids) {
+  update((s) => {
+    const have = new Set(s.starred);
+    for (const id of ids) if (!have.has(id)) { s.starred.push(id); have.add(id); }
   });
 }
 

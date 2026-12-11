@@ -20,8 +20,6 @@
 .pip-eye { animation: pip-blink 5.2s infinite; }
 .pip-pupils { transform-box: view-box; transform-origin: 0 0; transition: transform .18s ease-out; }
 .pip-pupils .pip-eye { animation-delay: 0s; }
-.pip-glow { animation: pip-glow 2.4s ease-in-out infinite; }
-.pip-pulse { stroke-dasharray: 120; animation: pip-pulse 2.4s linear infinite; }
 .pip-arm-l { transform-origin: 70% 20%; animation: pip-sway 3.6s ease-in-out infinite; }
 /* Waving: the resting right arm swaps for a raised one that swings from the shoulder */
 .pip-arm-up { opacity: 0; transform-box: view-box; transform-origin: 168px 112px; }
@@ -42,8 +40,6 @@
 @keyframes pip-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
 @keyframes pip-shadow { 0%, 100% { transform: scaleX(1); opacity: .16; } 50% { transform: scaleX(.82); opacity: .09; } }
 @keyframes pip-blink { 0%, 44%, 50%, 100% { transform: scaleY(1); } 47% { transform: scaleY(.08); } }
-@keyframes pip-glow { 0%, 100% { transform: scale(.7); opacity: .5; } 50% { transform: scale(1.15); opacity: 1; } }
-@keyframes pip-pulse { from { stroke-dashoffset: 240; } to { stroke-dashoffset: 0; } }
 @keyframes pip-sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(8deg); } }
 @keyframes pip-wave {
   0%, 100% { transform: rotate(0); }

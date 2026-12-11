@@ -2,7 +2,7 @@
 // then open a word to see meanings, examples, synonyms, antonyms and translations.
 // Routes: #dict (search) and #dict/<lang>/<word> (detail).
 
-import { esc } from '../util.js';
+import { esc, LANG_ATTR, decodeParam } from '../util.js';
 import { t } from '../i18n.js';
 import { db } from '../data.js';
 import { ICON } from '../components.js';
@@ -10,7 +10,6 @@ import { renderZh, pinyinLine } from '../pron.js';
 import { loadMeta, lookup, search, gist, scriptOf, readingOf, thaiOf } from '../dict.js';
 
 const LANGS = ['en', 'zh', 'ja'];
-const LANG_ATTR = { en: 'en', zh: 'zh-Hans', ja: 'ja', th: 'th' };
 const state = { lang: 'en', q: '' };
 let token = 0;          // drops results of a search the user has already typed past
 let debounce = 0;
@@ -22,7 +21,7 @@ const wordHref = (lang, word) => `#dict/${lang}/${enc(word)}`;
 
 function routeParams() {
   const [, lang, ...rest] = location.hash.slice(1).split('/');
-  const word = rest.length ? decodeURIComponent(rest.join('/')) : '';
+  const word = decodeParam(rest.join('/'));
   return LANGS.includes(lang) && word ? { lang, word } : null;
 }
 

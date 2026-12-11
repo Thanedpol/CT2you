@@ -77,7 +77,17 @@ export function startListening(handlers) {
   return dictation.start();
 }
 
-export function stopListening() {
+/**
+ * Stop dictation. detach: also drop the current handlers, for when the page that started it
+ * goes away, so late results can't write into a view that is no longer shown.
+ */
+export function stopListening({ detach = false } = {}) {
+  if (detach) listener = null;
   if (!dictation) return Promise.resolve();
   return dictation.stop().catch(() => {});
+}
+
+/** Cut off any speech in progress (browser voices; the Claude voice ends by itself). */
+export function stopSpeaking() {
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 }

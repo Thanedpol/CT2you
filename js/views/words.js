@@ -2,16 +2,15 @@
 // or the big dictionary, save words to "My words", then practise them.
 // Glossary words are saved with the star; dictionary words in state.saved and practised as flashcards here.
 
-import { esc, shuffle } from '../util.js';
+import { esc, shuffle, LANG_ATTR } from '../util.js';
 import { t, label } from '../i18n.js';
 import { searchTerms, groupedDomains, domainById } from '../data.js';
 import { ICON, termBlock, meaningText, speakBtn, starBtn, domainTag, langLabel, toast } from '../components.js';
-import { getState, toggleSaved, isSaved, gradeSaved, toggleStar } from '../store.js';
+import { getState, toggleSaved, isSaved, gradeSaved, starMany } from '../store.js';
 import { search as dictSearch, lookup, gist, thaiOf, readingOf } from '../dict.js';
 import { startSession } from './practice.js';
 
 const DICT_LANGS = ['en', 'zh', 'ja'];
-const LANG_ATTR = { en: 'en', zh: 'zh-Hans', ja: 'ja' };
 const PAGE = 40;
 const ui = { tab: 'find', scope: 'glossary', q: '', domain: 'all', level: 0, dlang: 'en', limit: PAGE };
 let cards = null;      // flashcard run over saved dictionary words
@@ -32,9 +31,9 @@ export function render(el, ctx) {
       <h1>${esc(t('words.title'))}</h1>
       <p class="lead">${esc(t('words.lead'))}</p>
     </header>
-    <div class="seg words-tabs" role="tablist" aria-label="${esc(t('words.title'))}">
-      <button type="button" role="tab" data-tab="find" aria-selected="${ui.tab === 'find'}" aria-pressed="${ui.tab === 'find'}">${ICON.search}<span>${esc(t('words.find'))}</span></button>
-      <button type="button" role="tab" data-tab="mine" aria-selected="${ui.tab === 'mine'}" aria-pressed="${ui.tab === 'mine'}">${ICON.star}<span>${esc(t('words.mine', { n: mineCount }))}</span></button>
+    <div class="seg words-tabs" role="group" aria-label="${esc(t('words.title'))}">
+      <button type="button" data-tab="find" aria-pressed="${ui.tab === 'find'}">${ICON.search}<span>${esc(t('words.find'))}</span></button>
+      <button type="button" data-tab="mine" aria-pressed="${ui.tab === 'mine'}">${ICON.star}<span>${esc(t('words.mine', { n: mineCount }))}</span></button>
     </div>
     <div id="w-body"></div>`;
   const body = el.querySelector('#w-body');
@@ -315,7 +314,7 @@ function onClick(e, el, ctx) {
     const s = getState();
     const add = glossaryList().filter((x) => !s.starred.includes(x.id)).slice(0, 100);
     if (!add.length) { toast(t('words.allSaved')); return; }
-    for (const x of add) toggleStar(x.id);
+    starMany(add.map((x) => x.id));
     toast(t('words.savedN', { n: add.length }));
     ctx.rerender();
   }

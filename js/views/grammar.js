@@ -1,7 +1,7 @@
 // Basics and grammar, shown inside the practice page.
 // #practice/grammar lists the lessons of one language; #practice/grammar/<id> opens a lesson with its quiz.
 
-import { esc, shuffle } from '../util.js';
+import { esc, shuffle, LANG_ATTR, scrollBehavior, decodeParam } from '../util.js';
 import { t, tIn, getUi } from '../i18n.js';
 import { loadGrammar, langById } from '../data.js';
 import { ICON, langLabel, levelPicker } from '../components.js';
@@ -9,7 +9,6 @@ import { getState, setOption, recordLesson, setLevel } from '../store.js';
 import { pinyinLine } from '../pron.js';
 
 const LANGS = ['en', 'zh', 'ja'];
-const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
 let data = null;
 let pick = null;       // chosen language; defaults to the learner's target
 let quiz = null;       // { id, order, i, picked, right }
@@ -41,7 +40,7 @@ function onReadSwitch(e, ctx) {
   return true;
 }
 
-const lessonId = () => decodeURIComponent(location.hash.slice(1).split('/')[2] ?? '');
+const lessonId = () => decodeParam(location.hash.slice(1).split('/')[2]);
 
 export function onLeave() {
   quiz = null;
@@ -53,7 +52,7 @@ export function render(el, ctx, tabs) {
     el.innerHTML = `${tabs}<p class="loading">${esc(t('gr.loading'))}</p>`;
     loadGrammar()
       .then((d) => { data = d; if (location.hash.startsWith('#practice/grammar')) ctx.rerender(); })
-      .catch(() => { el.innerHTML = `${tabs}<div class="empty"><h2>${esc(t('gr.loadError'))}</h2></div>`; });
+      .catch(() => { if (location.hash.startsWith('#practice/grammar')) el.innerHTML = `${tabs}<div class="empty"><h2>${esc(t('gr.loadError'))}</h2></div>`; });
     return;
   }
   const lesson = data.byId.get(lessonId());
@@ -82,7 +81,7 @@ function card(l, n) {
           <span class="lesson-title">${esc(rl(l.title))}</span>
           <span class="lesson-sum">${esc(rl(l.summary))}</span>
         </span>
-        ${done ? `<span class="lesson-score" title="${esc(tr('gr.best'))}">${ICON.check ?? '✓'} ${done.best}/${done.total}</span>` : ''}
+        ${done ? `<span class="lesson-score" title="${esc(tr('gr.best'))}">✓ ${done.best}/${done.total}</span>` : ''}
       </a>
     </li>`;
 }
@@ -248,7 +247,7 @@ function drawQuiz(el, l) {
   if (!box) return;
   box.innerHTML = quizBlock(l, getState().lessons[l.id]);
   box.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
-  box.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  box.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
 }
 
 function quizBlock(l, done) {

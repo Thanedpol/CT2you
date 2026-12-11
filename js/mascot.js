@@ -1,6 +1,8 @@
 // Pip, the Thankful mascot: a speech-bubble character in the brand gradient.
 // mascotSVG() returns markup; attachMascot() adds eye tracking and returns a teardown function.
-// All idle motion (float, blink, wave, antenna pulse) is CSS, so reduced-motion turns it off in one place.
+// All idle motion (float, blink, wave) is CSS, so reduced-motion turns it off in one place.
+
+import { reduceMotion } from './util.js';
 
 let seq = 0;
 
@@ -50,7 +52,6 @@ export function mascotSVG({ wave = false } = {}) {
 </svg>`;
 }
 
-const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = () => window.matchMedia('(pointer: fine)').matches;
 
 /**

@@ -2,15 +2,14 @@
 // #talk lists them; #talk/<id> opens one in "read and listen" or "reply" mode.
 // In reply mode the learner plays role b: pick the right reply from three, hear it, then say it.
 
-import { esc, shuffle, similarity } from '../util.js';
+import { esc, shuffle, similarity, LANG_ATTR, scrollBehavior, decodeParam } from '../util.js';
 import { t, label } from '../i18n.js';
 import { LANG_CODES, groupedDomains, domainById, loadDialogues } from '../data.js';
 import { ICON, langLabel, toast, levelPicker } from '../components.js';
 import { getState, setLevel } from '../store.js';
 import { pinyinLine, normalize } from '../pron.js';
-import { speak, canDictate, startListening, stopListening } from '../speech.js';
+import { speak, canDictate, startListening, stopListening, stopSpeaking } from '../speech.js';
 
-const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
 const filters = { domain: 'all' };
 const view = { show: null, mode: 'read', pron: true, trans: true };
 let data = null;
@@ -20,12 +19,14 @@ let ctxRef = null;
 
 const routeId = () => {
   const [, id] = location.hash.slice(1).split('/');
-  return id ? decodeURIComponent(id) : '';
+  return decodeParam(id);
 };
 
+/** Leaving the page, or opening another dialogue: stop audio and the mic, drop the old dialogue's state. */
 export function onLeave() {
   playToken++;
-  if (state?.live) stopListening();
+  stopSpeaking();
+  if (state?.live) stopListening({ detach: true });
   state = null;
 }
 
@@ -35,7 +36,7 @@ export function render(el, ctx) {
     el.innerHTML = `<p class="loading">${esc(t('talk.loading'))}</p>`;
     loadDialogues()
       .then((d) => { data = d; if (location.hash.startsWith('#talk')) ctx.rerender(); })
-      .catch(() => { el.innerHTML = `<div class="empty"><h1>${esc(t('talk.loadError'))}</h1></div>`; });
+      .catch(() => { if (location.hash.startsWith('#talk')) el.innerHTML = `<div class="empty"><h1>${esc(t('talk.loadError'))}</h1></div>`; });
     return;
   }
   const id = routeId();
@@ -325,8 +326,7 @@ function onDialogueClick(e, ctx, d, L) {
 /** Keep the part that needs the learner's attention on screen. */
 function revealTurn() {
   const target = document.querySelector('.reply-box, .say-box, .talk-done');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  target?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  target?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
 }
 
 function say(line, show, slow = false) {
@@ -349,7 +349,7 @@ async function playAll(d, show, btn) {
     if (my !== playToken) break;
     const row = document.querySelector(`.chat [data-line="${i}"]`);
     row?.classList.add('is-current');
-    row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    row?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
     // eslint-disable-next-line no-await-in-loop
     await say(d.lines[i], show);
     row?.classList.remove('is-current');
@@ -364,22 +364,34 @@ function toggleMic(d, show) {
   state.listenAt = at;
   state.live = true;
   const target = d.lines[at][show].text;
+  // Results arrive later; ignore them if the learner has moved to another dialogue or page.
+  const mine = state;
+  const current = () => state === mine;
   const check = () => {
-    const score = similarity(normalize(state.heard, show), normalize(target, show));
-    state.said[at] = { ok: score >= 0.7 };
+    const score = similarity(normalize(mine.heard, show), normalize(target, show));
+    mine.said[at] = { ok: score >= 0.7 };
   };
   // startListening must run synchronously inside this click handler.
   startListening({
-    partial: (text) => { state.heard = text; ctxRef.rerender(); },
-    final: (text) => { state.heard = text; stopListening(); },
+    partial: (text) => {
+      if (!current()) return;
+      mine.heard = text;
+      // Update just the transcript while it streams; redraw the page only to add it the first time.
+      const live = document.querySelector('.heard [lang]');
+      if (live) live.textContent = text;
+      else ctxRef.rerender();
+    },
+    final: (text) => { if (current()) { mine.heard = text; stopListening(); } },
     state: (st) => {
-      const was = state.live;
-      state.live = st === 'listening';
-      if (was && !state.live && state.heard.trim()) check();
+      if (!current()) return;
+      const was = mine.live;
+      mine.live = st === 'listening';
+      if (was && !mine.live && mine.heard.trim()) check();
       ctxRef.rerender();
     },
   }).catch((err) => {
-    state.live = false;
+    if (!current()) return;
+    mine.live = false;
     if (err?.code === 'not_granted') toast(t('speak.denied'));
     ctxRef.rerender();
   });

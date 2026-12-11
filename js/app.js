@@ -2,7 +2,7 @@
 
 import { $, $$, esc, today, formatDate } from './util.js';
 import { t, setUi, getUi, applyStatic } from './i18n.js';
-import { initStore, getState, subscribe, setUiLang, toggleStar } from './store.js';
+import { initStore, getState, subscribe, setUiLang, toggleStar, onSaveError, STORE_KEY } from './store.js';
 import { loadData, db, newsSources } from './data.js';
 import { streak } from './srs.js';
 import { initSpeech, speak, canDictate } from './speech.js';
@@ -54,33 +54,74 @@ const currentRoute = () => {
   return name && routeName ? routeName : DEFAULT_ROUTE;
 };
 
+/**
+ * A selector that finds "the same control" after a redraw: its id, or its tag plus data-* attributes.
+ * Views rebuild their markup on every change, so without this keyboard focus would fall back to <body>.
+ */
+function focusKey(node, root) {
+  if (!node || node === document.body || !root.contains(node)) return null;
+  if (node.id) return `#${CSS.escape(node.id)}`;
+  const attrs = [...node.attributes].filter((a) => a.name.startsWith('data-') && a.name !== 'data-autofocus');
+  if (!attrs.length) return null;
+  return node.tagName.toLowerCase() + attrs.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+}
+
 function render(routeChanged) {
   const name = currentRoute();
   const view = ROUTES[name];
   const el = $('#view');
+  const key = routeChanged ? null : focusKey(document.activeElement, el);
   el.onclick = el.oninput = el.onchange = el.onsubmit = null;
   el.className = `${view.fullBleed ? '' : 'wrap '}view view-${name}`;
-  view.render(el, makeCtx());
+  try {
+    view.render(el, makeCtx());
+  } catch (err) {
+    // A broken page must still leave a way out, not a screen of dead buttons.
+    console.error(err);
+    showRenderError(el);
+  }
   for (const a of $$('.site-nav a')) {
     if (a.dataset.route === name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   document.title = `${t(`title.${name}`)} · Thankful`;
   if (routeChanged) window.scrollTo({ top: 0 });
+  // Focus: stay on the control the learner just used (a chip, a text field) while it is still there
+  // and usable. Move to the view's data-autofocus target when that control is gone or disabled
+  // (an answered question: Next takes focus), or when the target is a heading (a new wizard step).
+  const kept = key && el.querySelector(key);
+  const wanted = el.querySelector('[data-autofocus]');
+  const keep = kept && !kept.disabled && !wanted?.matches('h1, h2, h3');
+  (keep ? kept : wanted ?? kept)?.focus({ preventScroll: true });
+}
+
+function showRenderError(el) {
+  el.innerHTML = `
+    <div class="empty">
+      <h1>${esc(t('state.renderError'))}</h1>
+      <p><a class="btn btn-primary" href="#home">${esc(t('state.goHome'))}</a></p>
+    </div>`;
 }
 
 function onRouteChange() {
   const name = currentRoute();
-  // Same view, new params (#dict/en/word): scroll up. An in-page anchor: stay put.
-  if (name === routeName) { render(location.hash.slice(1).split('/')[0] === name); return; }
+  const dlg = $('#term-dialog');
+  if (dlg?.open) dlg.close();
+  if (name === routeName) {
+    // Same view with new params (#talk/a to #talk/b): the old page's audio, mic and timers stop,
+    // then it redraws scrolled to the top. An in-page anchor (#main): just redraw in place.
+    const newParams = location.hash.slice(1).split('/')[0] === name;
+    if (newParams) ROUTES[name].onLeave?.();
+    render(newParams);
+    return;
+  }
   ROUTES[routeName]?.onLeave?.();
   routeName = name;
   ROUTES[name].onEnter?.();
-  const dlg = $('#term-dialog');
-  if (dlg?.open) dlg.close();
   render(true);
 }
 
+/** Streak and interface-language buttons; runs after every save, so it stays cheap. */
 function updateHeader() {
   const s = getState();
   const n = streak(s.days, today());
@@ -88,17 +129,20 @@ function updateHeader() {
   el.hidden = n === 0;
   el.innerHTML = n ? `${ICON.pulse}<span>${esc(t('header.streak', { n }))}</span>` : '';
   for (const b of $$('[data-ui]')) b.setAttribute('aria-pressed', String(b.dataset.ui === getUi()));
+}
+
+/** Footer word count, date and news sources: only when the data loads or the interface language changes. */
+function updateFooter() {
   const data = db();
-  if (data) {
-    $('#footer-note').textContent = t('footer.note', {
-      count: data.terms.length,
-      date: formatDate(data.updated, getUi() === 'th' ? 'th-TH' : 'en-GB'),
-    });
-    const sources = newsSources();
-    if (sources.length) {
-      $('#footer-sources').innerHTML = sources
-        .map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.outlet)}</a></li>`).join('');
-    }
+  if (!data) return;
+  $('#footer-note').textContent = t('footer.note', {
+    count: data.terms.length,
+    date: formatDate(data.updated, getUi() === 'th' ? 'th-TH' : 'en-GB'),
+  });
+  const sources = newsSources();
+  if (sources.length) {
+    $('#footer-sources').innerHTML = sources
+      .map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.outlet)}</a></li>`).join('');
   }
 }
 
@@ -123,6 +167,7 @@ function onGlobalClick(e) {
     setUi(ui.dataset.ui);
     applyStatic();
     updateHeader();
+    updateFooter();
     render(false);
     return;
   }
@@ -163,9 +208,18 @@ function onGlobalKey(e) {
 }
 
 function onCapsChange() {
-  // Dictation or a voice became available: refresh views that show those options, unless mid-set.
+  // Dictation or a voice became available: refresh views that show those options,
+  // but never redraw a practice set under the learner (it would reset what they are typing).
   if (routeName === 'journey' || routeName === 'path') render(false);
-  if (routeName === 'practice') render(false);
+  if (routeName === 'practice' && !practice.isRunning()) render(false);
+}
+
+/** Another tab saved progress: load it, so this tab doesn't overwrite it with older state on its next save. */
+function onStorage(e) {
+  if (e.key !== STORE_KEY) return;
+  initStore();
+  updateHeader();
+  if (!(routeName === 'practice' && practice.isRunning())) render(false);
 }
 
 function showLoadError(err) {
@@ -200,9 +254,12 @@ async function boot() {
     window.addEventListener('hashchange', onRouteChange);
     document.addEventListener('click', onGlobalClick);
     document.addEventListener('keydown', onGlobalKey);
+    window.addEventListener('storage', onStorage);
     subscribe(updateHeader);
+    onSaveError(() => toast(t('toast.saveFail')));
   }
   updateHeader();
+  updateFooter();
   routeName = null;
   onRouteChange();
 }

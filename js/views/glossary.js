@@ -80,7 +80,8 @@ export function render(el, ctx) {
       limit += PAGE;
       draw(true);
     } else if (act === 'practise-domain') {
-      startSession(ctx, { domain: filters.domain });
+      // The list on screen is filtered by its own level; practise those words, not the app-wide level.
+      startSession(ctx, { domain: filters.domain, level: filters.level });
     }
   };
 }

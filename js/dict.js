@@ -4,20 +4,34 @@
 import { db } from './data.js';
 
 const BASE = 'dict/';
+// Parsed shards, least recently used first. Capped so a long session doesn't keep every shard in memory.
 const cache = new Map();
+const CACHE_MAX = 80;
 let meta = null;
 
 async function getJson(path) {
-  if (!cache.has(path)) {
-    const p = fetch(BASE + path).then((res) => {
+  let p = cache.get(path);
+  if (p) {
+    cache.delete(path);
+  } else {
+    p = fetch(BASE + path).then((res) => {
       if (res.status === 404) return {};
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res.json();
     });
-    cache.set(path, p);
     p.catch(() => cache.delete(path));
   }
-  return cache.get(path);
+  cache.set(path, p);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  return p;
+}
+
+// Only the newest search does work: an older one (the user kept typing) stops at its next step
+// instead of fetching and parsing shards nobody will see.
+let searchGen = 0;
+class Stale extends Error {}
+function checkpoint(gen) {
+  if (gen !== searchGen) throw new Stale();
 }
 
 export async function loadMeta() {
@@ -31,8 +45,8 @@ export async function loadMeta() {
 
 // ---------- keys ----------
 
-/** Lower case, accents removed, spaces dropped, anything outside a-z becomes "_". */
-export function latinKey(s) {
+/** Bucket key: lower case, accents removed, spaces dropped, anything outside a-z becomes "_". */
+function latinKey(s) {
   return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '')
     .replace(/[^a-z]/g, '_');
 }
@@ -92,8 +106,8 @@ const byLength = (a, b) => a.length - b.length || a.localeCompare(b);
 /** English headwords a Latin query stands for: exact forms first, else the closest prefix matches. */
 async function englishWords(q, m) {
   const forms = [...new Set([q, q.toLowerCase(), q.length <= 5 ? q.toUpperCase() : q, q[0].toUpperCase() + q.slice(1).toLowerCase()])];
-  const exact = [];
-  for (const f of forms) if (await lookup('en', f)) exact.push(f);
+  const found = await Promise.all(forms.map((f) => lookup('en', f)));
+  const exact = forms.filter((_, i) => found[i]);
   if (exact.length) return { words: exact, exact: true };
   const key = latinKey(q);
   if (!key.replace(/_/g, '')) return { words: [], exact: false };
@@ -116,20 +130,26 @@ function mainMeaningIs(target, entry, en) {
  * Translations into target of the given English words, kept only when the target dictionary has them.
  * Ranked: Thai meaning matches the query, then the word's main meaning is the English word, then Wordnet order.
  */
-async function fromEnglish(target, sources, max = 15, thai = '') {
+async function fromEnglish(target, sources, max = 15, thai = '', gen = searchGen) {
+  // All lookups of a step go out together (shards download in parallel), then results keep their order.
+  const sourceEntries = await Promise.all(sources.map(({ en }) => lookup('en', en)));
+  checkpoint(gen);
   const candidates = [];
-  for (const { en, via, viaLang } of sources) {
-    const entry = await lookup('en', en);
-    for (const sense of entry?.s ?? []) for (const w of sense[target] ?? []) candidates.push({ w, en, via, viaLang });
-  }
+  sources.forEach(({ en, via, viaLang }, i) => {
+    for (const sense of sourceEntries[i]?.s ?? []) for (const w of sense[target] ?? []) candidates.push({ w, en, via, viaLang });
+  });
+  // Wordnet gives Chinese adjectives as "快乐的"; the dictionary lists "快乐".
+  const formsOf = (w) => (target === 'zh' && w.endsWith('的') ? [w, w.slice(0, -1)] : [w]);
+  const top = candidates.slice(0, 40);
+  const allForms = [...new Set(top.flatMap((c) => formsOf(c.w)))];
+  const entries = new Map(await Promise.all(allForms.map(async (f) => [f, await lookup(target, f)])));
+  checkpoint(gen);
   const found = [];
   const seen = new Set();
-  for (const c of candidates.slice(0, 40)) {
-    // Wordnet gives Chinese adjectives as "快乐的"; the dictionary lists "快乐".
-    const forms = target === 'zh' && c.w.endsWith('的') ? [c.w, c.w.slice(0, -1)] : [c.w];
-    for (const f of forms) {
+  for (const c of top) {
+    for (const f of formsOf(c.w)) {
       if (seen.has(f)) break;
-      const entry = await lookup(target, f);
+      const entry = entries.get(f);
       if (!entry) continue;
       seen.add(f);
       const score = found.length
@@ -179,9 +199,16 @@ const merge = (...lists) => {
  */
 export async function search(lang, query) {
   const q = query.trim();
+  const gen = ++searchGen;
   if (!q) return [];
-  const [own, found] = await Promise.all([fromGlossary(lang, q), searchDict(lang, q)]);
-  return merge(own, found);
+  try {
+    const [own, found] = await Promise.all([fromGlossary(lang, q), searchDict(lang, q, gen)]);
+    checkpoint(gen);
+    return merge(own, found);
+  } catch (err) {
+    if (err instanceof Stale) return [];   // a newer search replaced this one; its caller ignores the result
+    throw err;
+  }
 }
 
 const VIA_LANG = { th: 'th', han: 'zh', kana: 'ja', latin: 'en' };
@@ -199,36 +226,40 @@ async function fromGlossary(lang, q) {
     .map((t) => t[lang]?.text)
     .filter((w) => w && w.toLowerCase() !== k))];
   const viaLang = VIA_LANG[scriptOf(q)];
-  const out = [];
-  for (const word of words) if (await lookup(lang, word)) out.push({ word, lang, via: q, viaLang });
-  return out;
+  const known = await Promise.all(words.map((word) => lookup(lang, word)));
+  return words.filter((_, i) => known[i]).map((word) => ({ word, lang, via: q, viaLang }));
 }
 
-async function searchDict(lang, q) {
+async function searchDict(lang, q, gen) {
   const m = await loadMeta();
   const script = scriptOf(q);
 
   if (script === 'th') {
     // A Thai meaning: Thai → English words → (for zh/ja) their translations.
+    // One Thai letter matches thousands of words; wait for a second before bridging to zh/ja.
+    if (lang !== 'en' && [...q].length < 2) return [];
     const thai = await thaiMatches(q, lang !== 'en');
+    checkpoint(gen);
     const english = [];
     const seen = new Set();
     for (const { th, en } of thai) {
       for (const word of en) if (!seen.has(word)) { seen.add(word); english.push({ word, lang: 'en', via: th, viaLang: 'th' }); }
     }
     if (lang === 'en') return english.slice(0, LIMIT);
-    return fromEnglish(lang, english.slice(0, 12).map((h) => ({ en: h.word, via: h.via, viaLang: 'th' })), LIMIT, q);
+    return fromEnglish(lang, english.slice(0, 12).map((h) => ({ en: h.word, via: h.via, viaLang: 'th' })), LIMIT, q, gen);
   }
 
   if (lang === 'en' && script !== 'latin') {
     // Chinese or Japanese typed in the English tab: show the English words it means.
-    const words = [...new Set([...(await englishOf('zh', q)), ...(await englishOf('ja', q))])];
+    const [zh, ja] = await Promise.all([englishOf('zh', q), englishOf('ja', q)]);
+    const words = [...new Set([...zh, ...ja])];
     return words.slice(0, LIMIT).map((word) => ({ word, lang: 'en', via: q, viaLang: script === 'kana' ? 'ja' : 'zh' }));
   }
 
   if (lang === 'zh' && script === 'kana') {
     const english = await englishOf('ja', q);
-    return fromEnglish('zh', english.slice(0, 6).map((en) => ({ en, via: q, viaLang: 'ja' })), LIMIT);
+    checkpoint(gen);
+    return fromEnglish('zh', english.slice(0, 6).map((en) => ({ en, via: q, viaLang: 'ja' })), LIMIT, '', gen);
   }
 
   if (lang === 'en') {
@@ -249,7 +280,7 @@ async function searchDict(lang, q) {
         const words = Object.keys(file).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => file[k]);
         return [...new Set(words)].slice(0, LIMIT).map((word) => ({ word, lang: 'zh' }));
       };
-      const [sound, meaning] = await Promise.all([bySound(), byMeaning('zh', q, m)]);
+      const [sound, meaning] = await Promise.all([bySound(), byMeaning('zh', q, m, gen)]);
       return meaning.exact ? merge(meaning.hits, sound) : merge(sound, meaning.hits);
     }
     const file = await getJson(`zh/c/${charFile(q)}.json`);
@@ -267,7 +298,7 @@ async function searchDict(lang, q) {
       const words = Object.keys(file).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => file[k]);
       return [...new Set(words)].slice(0, LIMIT).map((word) => ({ word, lang: 'ja' }));
     };
-    const [sound, meaning] = await Promise.all([bySound(), byMeaning('ja', q, m)]);
+    const [sound, meaning] = await Promise.all([bySound(), byMeaning('ja', q, m, gen)]);
     return meaning.exact ? merge(meaning.hits, sound) : merge(sound, meaning.hits);
   }
   const heads = await getJson(`ja/c/${charFile(q)}.json`);
@@ -282,9 +313,12 @@ async function searchDict(lang, q) {
 }
 
 /** Results for a Latin query read as an English meaning; exact says the query is itself an English word. */
-async function byMeaning(target, q, m) {
+async function byMeaning(target, q, m, gen) {
+  // A single letter is a sound search (pinyin or romaji), not a meaning.
+  if (q.length < 2) return { hits: [], exact: false };
   const { words, exact } = await englishWords(q, m);
-  const hits = await fromEnglish(target, words.map((en) => ({ en, via: en, viaLang: 'en' })));
+  checkpoint(gen);
+  const hits = await fromEnglish(target, words.map((en) => ({ en, via: en, viaLang: 'en' })), 15, '', gen);
   return { hits, exact: exact && hits.length > 0 };
 }
 

@@ -1,7 +1,23 @@
-// Small pure helpers. No DOM state, no side effects except $ / $$ lookups.
+// Small shared helpers. No state of their own; DOM only for $ / $$ lookups and the motion preference.
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+/** HTML lang attribute for each app language (Chinese is Simplified). */
+export const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
+
+// ----- Motion and URLs -----
+export const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** For scrollIntoView: smooth unless the learner asked for less motion. */
+export const scrollBehavior = () => (reduceMotion() ? 'auto' : 'smooth');
+/** Decode one #route/param piece; a broken escape (typed by hand) gives '' instead of throwing. */
+export function decodeParam(s) {
+  try {
+    return decodeURIComponent(s ?? '');
+  } catch {
+    return '';
+  }
+}
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 /** Escape any value before it joins an HTML string. */
