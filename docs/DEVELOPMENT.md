@@ -1,0 +1,181 @@
+# CT2You สำหรับนักพัฒนา
+
+โครงสร้างโค้ด รูปแบบข้อมูล และวิธีดูแลระบบ ภาพรวมของแพลตฟอร์มอยู่ใน [README](../README.md)
+เป็น static site ล้วน ไม่มี build step ไม่มี dependency
+
+## รันในเครื่อง
+
+ES modules ต้องเปิดผ่าน HTTP (เปิดไฟล์ตรง ๆ แบบ `file://` จะโหลด module ไม่ได้)
+
+```powershell
+python -m http.server 5180 --bind 127.0.0.1
+```
+
+แล้วเปิด http://127.0.0.1:5180
+
+## โครงสร้าง
+
+```
+index.html            โครงหน้า header / nav / main > article#view / footer, dialog, toast
+css/
+  tokens.css          สีแบรนด์ Thankful, ฟอนต์, ขนาด (light-dark สำหรับธีมสว่าง/มืด)
+  base.css            reset, typography, header, nav (มือถือเป็น bottom tab), footer
+  components.css      ปุ่ม, chip, panel, คำ+คำอ่าน (ruby), dialog, toast
+  views.css           layout ของแต่ละหน้าในแอป
+  mascot.css          ปิ๊ป มาสคอต: ลอย กะพริบตา โบกมือ พูด (CSS ล้วน ปิดเองเมื่อผู้ใช้ตั้ง reduced motion)
+  home.css            หน้าแรก: hero, แถบคำเลื่อน, การ์ดคำอ่าน, เส้นทาง 3 สถานี, หมวด
+js/
+  app.js              boot, hash router (#home #path #practice #talk #glossary #dict #journey, ลิงก์เก่า #words ส่งต่อไป #glossary, พารามิเตอร์ต่อท้ายด้วย /), click delegation กลาง
+  i18n.js             ข้อความหน้าเว็บ ไทย/อังกฤษ
+  store.js            state + localStorage  ← จุดเปลี่ยนไปใช้ backend (read/write)
+  srs.js              spaced repetition (Leitner 7 กล่อง), แผน 4 สัปดาห์, สร้างชุดฝึก  — pure functions
+  data.js             โหลด data/terms.json, index, ค้นหา, โหลด data/dialogues.json ตอนเปิดหน้าบทสนทนา  ← จุดเปลี่ยนไปใช้ API (DATA_URL)
+  dict.js             โหลดพจนานุกรมใหญ่ใน dict/ ทีละไฟล์ (shard) ตามตัวอักษรที่ค้น
+  pron.js             พินอินสีตามวรรณยุกต์, ฟุริงานะ, ตรวจคำตอบ, เทียบเสียงพูด
+  speech.js           เสียงอ่าน (browser voice → Claude tts) และ dictation
+  components.js       HTML builder ที่ใช้ซ้ำ, dialog รายละเอียดคำ
+  util.js             escape, วันที่แบบ local, levenshtein
+  mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
+  views/              home.js, path.js, practice.js, talk.js, glossary.js, dict.js, journey.js
+                      talk.js   บทสนทนา: อ่านและฟัง / ฝึกตอบ (ผู้เรียนเป็นฝ่าย b เลือกคำตอบจาก 3 ตัวเลือก ฟัง แล้วพูดตาม)
+                      grammar.js พื้นฐานและไวยากรณ์ อังกฤษ จีน ญี่ปุ่น (แท็บในหน้าฝึก #practice/grammar) มีแบบทดสอบท้ายบท
+                      glossary.js คลังศัพท์: แท็บค้นหา (คลังศัพท์ กรองหมวด ระดับ ภาษาที่แสดง ฝึกผลลัพธ์เป็นชุด หรือพจนานุกรม) และแท็บ "คำของฉัน" (คำที่กดดาว + การ์ดทบทวนคำจากพจนานุกรม)
+data/terms.json       คลังศัพท์ที่คัดเอง แบ่งหมวดและกลุ่ม พร้อมคำอธิบายและตัวอย่าง 4 ภาษา
+data/dialogues.json   บทสนทนา 4 ภาษาทุกหมวด (หมวดละ 3 บท ระดับ 1–3)
+data/grammar.json     บทเรียนพื้นฐาน (b) และไวยากรณ์ (g) ภาษาละ 32 บท
+dict/                 พจนานุกรมอังกฤษ จีนตัวย่อ ญี่ปุ่น (สร้างด้วย tools/build-dict.py ห้ามแก้มือ)
+tools/
+  validate-terms.mjs  ตรวจ data/terms.json และไฟล์ batch
+  merge-terms.mjs     รวมไฟล์ batch เข้า terms.json (ตัดคำซ้ำ เขียนคำละบรรทัด)
+  validate-dialogues.mjs  ตรวจ data/dialogues.json (จีนตัวย่อ พินอินครบทุกตัวอักษร คานะ โรมาจิ คำอ่านไทย)
+  merge-dialogues.mjs รวมไฟล์บทสนทนาเข้า data/dialogues.json
+  validate-grammar.mjs / merge-grammar.mjs  ตรวจและรวมบทเรียนไวยากรณ์
+  build-dict.py       แปลงข้อมูลเปิดเป็น dict/
+  build-thai-index.mjs  สร้างดัชนีค้นด้วยความหมายไทย (dict/th/) ใหม่จาก dict/en/ ไม่ต้องใช้ไฟล์ต้นทาง
+```
+
+แต่ละ view export `render(el, ctx)` และอาจมี `onEnter()`, `onLeave()`, `onKey(e)`, `fullBleed`
+(`fullBleed = true` ทำให้ router ไม่ใส่ `.wrap` ที่ article เพื่อให้ section กว้างเต็มจอ)
+หน้าแรกมี timer, IntersectionObserver และ pointer listener ทั้งหมดถูกเก็บใน `teardown` แล้วล้างใน `onLeave()` และก่อน render ใหม่
+router ล้าง handler (`el.onclick` ฯลฯ) ก่อน render ทุกครั้ง จึงไม่มี listener ซ้อน
+
+กติกาของ router (อยู่ใน `js/app.js`):
+- เปลี่ยนพารามิเตอร์ใน view เดิม (`#talk/a` → `#talk/b`) ก็เรียก `onLeave()` ด้วย เสียงพูด ไมค์ และ timer ของหน้าเดิมต้องหยุดใน `onLeave()`
+- `render()` ห่อด้วย try/catch ถ้า view พังจะขึ้นหน้า "หน้านี้เปิดไม่ได้" พร้อมปุ่มกลับหน้าแรก ไม่ทิ้งปุ่มที่กดไม่ได้ไว้
+- โฟกัสจัดที่เดียว ถ้าปุ่มหรือช่องที่ผู้ใช้เพิ่งกดยังอยู่และกดได้ โฟกัสจะอยู่ที่เดิม ถ้าหายไปหรือถูกปิด (เช่นตอบแล้ว) จะไปที่ `data-autofocus` และถ้า `data-autofocus` อยู่บนหัวข้อ (ขั้นใหม่ของ wizard) จะไปที่หัวข้อเสมอ view ไม่ต้องเรียก `.focus()` เอง
+- งานที่โหลดช้า (`.then` / `.catch`) ต้องเช็ก `location.hash` ก่อนเขียนลง `el` เพราะผู้ใช้อาจไปหน้าอื่นแล้ว
+
+## Schema ของคำศัพท์
+
+```json
+{
+  "id": "ai-03", "domain": "ai", "level": 2,
+  "en": { "text": "large language model", "ipa": "lɑːrdʒ ˈlæŋɡwɪdʒ ˈmɑːdl", "say": "ลาร์จ แลง-กวิจ มอ-เดิ้ล" },
+  "th": { "text": "โมเดลภาษาขนาดใหญ่", "rom": "moo-deen paa-sǎa kà-nàat-yài" },
+  "zh": { "text": "大语言模型", "pinyin": "dà yǔ yán mó xíng" },
+  "ja": { "text": "大規模言語モデル", "kana": "だいきぼげんごモデル", "romaji": "daikibo gengo moderu" },
+  "explain": { "th": "อธิบายแบบเป็นกันเอง", "en": "plain explanation" },
+  "example": { "en": "...", "th": "...", "zh": "...", "ja": "..." },
+  "note": { "th": "...", "en": "..." },
+  "source": { "title": "...", "url": "https://...", "date": "YYYY-MM-DD" }
+}
+```
+
+กติกาที่ต้องรักษาเมื่อเพิ่มคำ
+
+- `zh.pinyin` เว้นวรรคทีละพยางค์ และจำนวนพยางค์ต้องเท่ากับจำนวนตัวจีน (ชื่อคนที่มี `·` ให้ใส่ `·` ในพินอินตรงตำแหน่งเดียวกัน)
+- `ja.kana` ใส่เฉพาะคำที่มีคันจิ คำที่เป็นคานะล้วนให้เว้นว่าง
+- `th.rom` ใช้ระบบ Paiboon (ก = g, ป = bp, ต = dt) พร้อมเครื่องหมายวรรณยุกต์
+- `explain`, `example`, `note`, `source` ไม่บังคับ; `source.url` ต้องขึ้นต้นด้วย `https://`
+- `example.zh` ใช้จีนตัวย่อเท่านั้น
+
+ตรวจไฟล์ได้ด้วย
+
+```powershell
+node tools/validate-terms.mjs
+```
+
+## พจนานุกรม (dict/)
+
+หน้า `#dict` ค้นได้ 3 ภาษา และเปิดหน้าคำ `#dict/<en|zh|ja>/<คำ>` ที่มีความหมาย ตัวอย่างประโยค คำที่ความหมายเหมือนและตรงข้าม (กดต่อได้) และคำแปลไทย/จีน/ญี่ปุ่น
+ถ้าคำนั้นมีในคลังศัพท์ด้วย จะมีปุ่มเปิดคำอธิบายภาษาไทยแบบเต็ม
+
+| ภาษา | ที่มา | สัญญาอนุญาต |
+|---|---|---|
+| อังกฤษ ความหมาย คำเหมือน คำตรงข้าม | Princeton WordNet 3.0 | WordNet License |
+| คำแปลไทย จีน ญี่ปุ่นของ WordNet | Open Multilingual Wordnet (Thai WordNet, Chinese Open Wordnet, Japanese WordNet) | NICT / wordnet licenses |
+| IPA อังกฤษ | CMU Pronouncing Dictionary | BSD-2-Clause |
+| จีน (ตัวย่อเท่านั้น) | CC-CEDICT | CC BY-SA 4.0 |
+| ญี่ปุ่น | JMdict (EDRDG) | CC BY-SA 4.0 |
+
+สร้างใหม่ ให้ดาวน์โหลดไฟล์ต้นทางไว้ในโฟลเดอร์แยก (ดูรายชื่อไฟล์ที่หัว `tools/build-dict.py`) แล้วรัน
+
+```powershell
+python -I tools/build-dict.py <โฟลเดอร์ไฟล์ต้นทาง>
+```
+
+กติกาการแบ่งไฟล์ (bucket) อยู่ทั้งใน `build-dict.py` และ `js/dict.js` แก้ต้องแก้คู่กัน
+
+ดัชนีค้นด้วยความหมายไทย (`dict/th/`) เรียงคำอังกฤษตามลำดับนี้ เก็บคำละไม่เกิน 12 คำ
+1. คู่คำที่คลังศัพท์ยืนยัน (คำ hammer ในคลังศัพท์แปลว่าค้อน)
+2. คำไทยตรงตัว ก่อนคำที่ตัดคำนำหน้าออก (ผู้เรียน → เรียน)
+3. คำที่ความหมายหลักเป็นคำไทยนั้น
+4. คำที่มีหลายความหมายก่อน (มักเป็นคำที่ใช้บ่อย)
+
+ถ้าแก้คลังศัพท์มาก ๆ หรือเปลี่ยนกติกา ให้สร้างดัชนีใหม่ด้วย `node tools/build-thai-index.mjs` (กติกาเดียวกับใน `build-dict.py`)
+
+## Schema ของบทสนทนา
+
+```json
+{
+  "id": "food-d1", "domain": "food", "level": 1,
+  "title": { "th": "…", "en": "…" }, "scene": { "th": "…", "en": "…" },
+  "roles": { "a": { "th": "แม่ค้า", "en": "Vendor" }, "b": { "th": "ลูกค้า", "en": "Customer" } },
+  "lines": [
+    { "who": "a",
+      "en": { "text": "…" }, "th": { "text": "…", "rom": "…" },
+      "zh": { "text": "…", "pinyin": "…" }, "ja": { "text": "…", "kana": "…", "romaji": "…" } }
+  ]
+}
+```
+
+ฝ่าย a เปิดบทเสมอ ฝ่าย b คือผู้เรียนในโหมดฝึกตอบ (อย่างน้อย 3 ประโยค) ตัวเลือกผิดดึงจากประโยคของฝ่าย b ในหมวดอื่น
+พินอินต้องมี 1 พยางค์ต่ออักษรจีน 1 ตัว ตรวจด้วย
+
+```powershell
+node tools/validate-dialogues.mjs
+```
+
+## ระดับ และการค้นพจนานุกรม
+
+- ผู้เรียนเลือกระดับได้ครั้งเดียว (`level` ใน state: 0 ทุกระดับ, 1–3) ใช้ร่วมกันในหน้าตั้งเส้นทาง ฝึกคำศัพท์ บทสนทนา และไวยากรณ์
+  เปลี่ยนผ่าน `setLevel()` ใน `js/store.js` เท่านั้น ระดับ 1–3 จะเขียนลง `journey.level` ด้วยเพื่อให้แผนรายสัปดาห์ตามไป
+- หน้าตั้งเส้นทาง (#journey) มี 4 คำถาม: ภาษาที่ฝึก (ภาษาที่แสดงความหมายตั้งจากภาษาหน้าเว็บ), เป้าหมายพร้อมหมวดที่แนะนำ, ระดับ, เวลาต่อวัน
+  แล้วหน้าสรุปให้เลือกวิธีฝึกได้ตรงนั้น
+- พจนานุกรมรับได้ทั้งคำและความหมาย: พิมพ์ AI ในแท็บจีนได้ 人工智能 พิมพ์ไทยในแท็บญี่ปุ่นได้คำญี่ปุ่น
+  ทำงานโดยเชื่อมผ่านพจนานุกรมอังกฤษ (คำแปลจาก Open Multilingual Wordnet) และคำในคลังศัพท์ที่ตรงตัวขึ้นก่อน (`search()` ใน `js/dict.js`)
+
+## เสียงและไมค์
+
+- เสียงอ่าน: ใช้เสียงของเบราว์เซอร์ถ้ามีภาษานั้น ถ้าไม่มีและเปิดใน claude.ai จะใช้ความสามารถ `tts`
+- ฝึกพูด: ใช้ความสามารถ `dictation` ของ claude.ai (Chrome หรือแอป Claude บนเดสก์ท็อป) ถ้าไม่มี แบบฝึกพูดจะถูกข้ามอัตโนมัติ
+- ถ้าย้ายไป host เอง ให้แทน `startListening` ใน `speech.js` ด้วย Web Speech API (`SpeechRecognition`)
+
+## ความคืบหน้า
+
+เก็บใน `localStorage` key `thankful-lingo:v1` ต่อเบราว์เซอร์ ถ้าจะ sync ข้ามเครื่อง เปลี่ยน `read()` / `write()` ใน `store.js`
+เปิดหลายแท็บได้ แท็บที่เหลือจะโหลดค่าใหม่จาก event `storage` (ยกเว้นตอนกำลังทำชุดฝึก) ถ้าบันทึกไม่ได้ เช่นพื้นที่เต็มหรือหน้าต่างส่วนตัว จะขึ้นข้อความเตือนครั้งเดียว
+ทุกการแก้ state ผ่าน `update()` ที่เดียว
+คำจากคลังศัพท์ที่กดดาวอยู่ใน `starred` (id) ส่วนคำจากพจนานุกรมอยู่ใน `saved` (`{ lang, word, gist, seen, right }`)
+
+## Deploy (GitHub Pages)
+
+เป็นไฟล์ static ทั้งหมด ไม่ต้อง build
+ไฟล์ `.nojekyll` บอก Pages ให้เสิร์ฟไฟล์ตามที่เป็น
+
+1. push ขึ้น branch `main`
+2. ใน repo ไปที่ Settings → Pages → Build and deployment
+3. Source เลือก Deploy from a branch, Branch เลือก `main` และโฟลเดอร์ `/ (root)` แล้วกด Save
+
+บน GitHub Pages ไม่มีความสามารถ `tts` / `dictation` ของ claude.ai
+เสียงอ่านจะใช้เสียงที่เครื่องมี ส่วนแบบฝึกพูดจะถูกข้ามจนกว่าจะเพิ่ม Web Speech API ใน `speech.js`
