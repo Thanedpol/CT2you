@@ -87,7 +87,7 @@ function loadList(url, key) {
       })
       .then((json) => {
         const list = Array.isArray(json[key]) ? json[key] : [];
-        return { list, byId: new Map(list.map((x) => [x.id, x])) };
+        return { list, byId: new Map(list.map((x) => [x.id, x])), raw: json };
       });
     lazy.set(url, p);
     p.catch(() => lazy.delete(url));
@@ -100,3 +100,7 @@ export const loadDialogues = () => loadList('data/dialogues.json', 'dialogues');
 
 /** Basics and grammar lessons for the practice page. */
 export const loadGrammar = () => loadList('data/grammar.json', 'lessons');
+
+/** Sentence patterns for the practice page, with their situations in display order. */
+export const loadPatterns = () => loadList('data/patterns.json', 'patterns')
+  .then((d) => ({ ...d, situations: Array.isArray(d.raw.situations) ? d.raw.situations : [] }));

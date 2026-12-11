@@ -10,6 +10,7 @@ import {
   ICON, termBlock, meaningText, meaningLang, speakBtn, slowBtn, exampleBlock, noteBlock, langLabel, toast, levelPicker,
 } from '../components.js';
 import * as grammar from './grammar.js';
+import * as patterns from './patterns.js';
 
 const ALL_KINDS = ['card', 'choice', 'type', 'speak'];
 
@@ -51,33 +52,40 @@ export function onLeave() {
   }
   if (finished()) session = null;
   grammar.onLeave();
+  patterns.onLeave();
 }
 
 /** True while a practice set is on screen, so the app doesn't redraw it under the learner. */
 export const isRunning = () => Boolean(session && !finished() && location.hash === '#practice');
 
-const onGrammar = () => location.hash.startsWith('#practice/grammar');
+// The practice page has three tabs: '' (vocabulary sets), 'grammar' and 'patterns'.
+const tab = () => location.hash.slice(1).split('/')[1] ?? '';
+const onGrammar = () => tab() === 'grammar';
+const onPatterns = () => tab() === 'patterns';
 
-/** Tabs at the top of the practice page: vocabulary sets, or basics and grammar. */
+/** Tabs at the top of the practice page: vocabulary sets, basics and grammar, sentence patterns. */
 function practiceTabs() {
-  const g = onGrammar();
+  const cur = onGrammar() ? 'grammar' : onPatterns() ? 'patterns' : '';
+  const link = (key, href, name) => `<a href="${href}" ${cur === key ? 'aria-current="page"' : ''}>${esc(t(name))}</a>`;
   return `
     <nav class="seg practice-tabs" aria-label="${esc(t('practice.tabs'))}">
-      <a href="#practice" ${g ? '' : 'aria-current="page"'}>${esc(t('practice.tabWords'))}</a>
-      <a href="#practice/grammar" ${g ? 'aria-current="page"' : ''}>${esc(t('practice.tabGrammar'))}</a>
+      ${link('', '#practice', 'practice.tabWords')}
+      ${link('grammar', '#practice/grammar', 'practice.tabGrammar')}
+      ${link('patterns', '#practice/patterns', 'practice.tabPatterns')}
     </nav>`;
 }
 
 export function render(el, ctx) {
   ctxRef = ctx;
   if (onGrammar()) { grammar.render(el, ctx, practiceTabs()); return; }
+  if (onPatterns()) { patterns.render(el, ctx, practiceTabs()); return; }
   if (!session) renderIdle(el, ctx);
   else if (finished()) renderSummary(el, ctx);
   else renderItem(el, ctx);
 }
 
 export function onKey(e) {
-  if (onGrammar() || !session || finished() || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (onGrammar() || onPatterns() || !session || finished() || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   const interactive = tag === 'BUTTON' || tag === 'A';

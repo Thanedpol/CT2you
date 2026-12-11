@@ -38,15 +38,18 @@ js/
   speech.js           เสียงอ่าน (browser voice → Claude tts) และ dictation
   offline.js          ลงทะเบียน sw.js และบอกสถานะออฟไลน์ที่ header
   components.js       HTML builder ที่ใช้ซ้ำ, dialog รายละเอียดคำ
+  patterns-core.js    ใส่คำลงช่องว่างของแบบประโยค ใช้ทั้งหน้าเว็บและ validate-patterns
   bands.js            ระดับของบทไวยากรณ์ CEFR (อังกฤษ) HSK 3.0 (จีน) JLPT (ญี่ปุ่น) และระดับ 1–3 ที่แต่ละระดับนับเป็น ใช้ทั้งหน้าเว็บและ validate-grammar
   util.js             escape, วันที่แบบ local, levenshtein
   mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
   views/              home.js, path.js, practice.js, talk.js, glossary.js, dict.js, journey.js
                       talk.js   บทสนทนา: อ่านและฟัง / ฝึกตอบ (ผู้เรียนเป็นฝ่าย b เลือกคำตอบจาก 3 ตัวเลือก ฟัง แล้วพูดตาม)
+                      patterns.js แบบประโยคตามสถานการณ์ (แท็บที่สามในหน้าฝึก #practice/patterns) แตะคำใต้ประโยคเพื่อสลับคำ
                       grammar.js พื้นฐานและไวยากรณ์ อังกฤษ จีน ญี่ปุ่น (แท็บในหน้าฝึก #practice/grammar) มีแบบทดสอบท้ายบท
                       glossary.js คลังศัพท์: แท็บค้นหา (คลังศัพท์ กรองหมวด ระดับ ภาษาที่แสดง ฝึกผลลัพธ์เป็นชุด หรือพจนานุกรม) และแท็บ "คำของฉัน" (คำที่กดดาว + การ์ดทบทวนคำจากพจนานุกรม)
 data/terms.json       คลังศัพท์ที่คัดเอง แบ่งหมวดและกลุ่ม พร้อมคำอธิบายและตัวอย่าง 4 ภาษา
 data/dialogues.json   บทสนทนา 4 ภาษาทุกหมวด (หมวดละ 3 บท ระดับ 1–3)
+data/patterns.json    แบบประโยคตามสถานการณ์ 4 ภาษา คำในช่องว่างดึงจาก terms.json
 data/grammar.json     บทเรียนพื้นฐาน (b) และไวยากรณ์ (g) อังกฤษ 91 จีน 114 ญี่ปุ่น 110 บท
 dict/                 พจนานุกรมอังกฤษ จีนตัวย่อ ญี่ปุ่น (สร้างด้วย tools/build-dict.py ห้ามแก้มือ)
 tools/
@@ -55,6 +58,7 @@ tools/
   validate-dialogues.mjs  ตรวจ data/dialogues.json (จีนตัวย่อ พินอินครบทุกตัวอักษร คานะ โรมาจิ คำอ่านไทย)
   merge-dialogues.mjs รวมไฟล์บทสนทนาเข้า data/dialogues.json
   validate-grammar.mjs / merge-grammar.mjs  ตรวจและรวมบทเรียนไวยากรณ์
+  validate-patterns.mjs / merge-patterns.mjs  ตรวจและรวมแบบประโยค (ตรวจประโยคที่ใส่คำแล้วทุกคำ ทุกภาษา)
   build-dict.py       แปลงข้อมูลเปิดเป็น dict/
   build-thai-index.mjs  สร้างดัชนีค้นด้วยความหมายไทย (dict/th/) ใหม่จาก dict/en/ ไม่ต้องใช้ไฟล์ต้นทาง
   build-sw.mjs        เขียนรายการไฟล์ที่ sw.js เก็บไว้ใช้ออฟไลน์ และตั้งเวอร์ชันจาก hash ของไฟล์ (รันก่อน deploy ทุกครั้ง)
@@ -160,6 +164,28 @@ python -I tools/build-dict.py <โฟลเดอร์ไฟล์ต้นท�
 
 ```powershell
 node tools/validate-dialogues.mjs
+```
+
+## Schema ของแบบประโยค
+
+```json
+{
+  "situations": [ { "id": "way", "label": { "th": "ถามทาง", "en": "Asking the way" }, "lead": { "th": "…", "en": "…" } } ],
+  "patterns": [ {
+    "id": "way-01", "sit": "way", "level": 1,
+    "use": { "th": "…", "en": "…" }, "slot": { "th": "สถานที่", "en": "a place" }, "note": { "th": "…", "en": "…" },
+    "en": { "text": "Excuse me, where is {x}?", "say": "… {x}" }, "th": { "text": "…{x}…", "rom": "… {x} …" },
+    "zh": { "text": "请问，{x}在哪里？", "pinyin": "qǐng wèn {x} zài nǎ lǐ" }, "ja": { "text": "…{x}…", "kana": "…", "romaji": "…" },
+    "fill": [ { "term": "travel-05", "en": { "text": "the train station", "say": "เดอะ เทรน สเต-ชั่น" } } ]
+  } ]
+}
+```
+
+`{x}` คือช่องว่าง มีครั้งเดียวในทุกข้อความและคำอ่าน คำในช่องว่าง (3–8 คำ) อ้าง id ใน terms.json แล้วเขียนทับเฉพาะภาษาที่ประโยคต้องใช้รูปอื่น เช่น คำนำหน้านามอังกฤษ ลักษณนามจีน
+ประโยคที่ไม่มีช่องว่างไม่ต้องมี `slot` และ `fill` ภาษาไทยไม่ลงท้าย ครับ/ค่ะ (หน้าเว็บบอกผู้เรียนเอง) ตรวจด้วย
+
+```powershell
+node tools/validate-patterns.mjs
 ```
 
 ## ระดับ และการค้นพจนานุกรม

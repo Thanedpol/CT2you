@@ -4,7 +4,7 @@
 // Fonts: stored the first time the browser asks for them.
 // tools/build-sw.mjs writes the PRECACHE list and the SITE version; run it before every deploy.
 
-const SITE = 'ct2you-site-1a34863d32';            // tools/build-sw.mjs sets the version
+const SITE = 'ct2you-site-6197614654';            // tools/build-sw.mjs sets the version
 const DICT = 'ct2you-dict-v1';
 const FONTS = 'ct2you-fonts-v1';
 const DICT_MAX = 400;          // shards kept on the device; the oldest go first
@@ -34,6 +34,7 @@ const PRECACHE = [
   'js/i18n.js',
   'js/mascot.js',
   'js/offline.js',
+  'js/patterns-core.js',
   'js/pron.js',
   'js/speech.js',
   'js/srs.js',
@@ -45,10 +46,12 @@ const PRECACHE = [
   'js/views/home.js',
   'js/views/journey.js',
   'js/views/path.js',
+  'js/views/patterns.js',
   'js/views/practice.js',
   'js/views/talk.js',
   'data/dialogues.json',
   'data/grammar.json',
+  'data/patterns.json',
   'data/terms.json',
   'dict/meta.json',
 ];
