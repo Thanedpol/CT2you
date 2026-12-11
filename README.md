@@ -38,14 +38,18 @@ js/
   mascot.js           SVG ของปิ๊ป + ให้ตามองตามเมาส์ + ท่าพูดตอนเล่นเสียง
   views/              home.js, path.js, practice.js, talk.js, glossary.js, words.js, dict.js, journey.js
                       talk.js   บทสนทนา: อ่านและฟัง / ฝึกตอบ (ผู้เรียนเป็นฝ่าย b เลือกคำตอบจาก 3 ตัวเลือก ฟัง แล้วพูดตาม)
+                      grammar.js พื้นฐานและไวยากรณ์ อังกฤษ จีน ญี่ปุ่น (แท็บในหน้าฝึก #practice/grammar) มีแบบทดสอบท้ายบท
                       words.js  ค้นหาคำไว้ฝึก: ค้นคลังศัพท์ (กรองหมวด ระดับ ฝึกผลลัพธ์เป็นชุด) หรือพจนานุกรม เก็บไว้ใน "คำของฉัน"
 data/terms.json       คลังศัพท์ที่คัดเอง แบ่งหมวดและกลุ่ม พร้อมคำอธิบายและตัวอย่าง 4 ภาษา
 data/dialogues.json   บทสนทนา 4 ภาษาทุกหมวด (หมวดละ 3 บท ระดับ 1–3)
+data/grammar.json     บทเรียนพื้นฐาน (b) และไวยากรณ์ (g) ภาษาละ 32 บท
 dict/                 พจนานุกรมอังกฤษ จีนตัวย่อ ญี่ปุ่น (สร้างด้วย tools/build-dict.py ห้ามแก้มือ)
 tools/
   validate-terms.mjs  ตรวจ data/terms.json และไฟล์ batch
   merge-terms.mjs     รวมไฟล์ batch เข้า terms.json (ตัดคำซ้ำ เขียนคำละบรรทัด)
   validate-dialogues.mjs  ตรวจ data/dialogues.json (จีนตัวย่อ พินอินครบทุกตัวอักษร คานะ โรมาจิ คำอ่านไทย)
+  merge-dialogues.mjs รวมไฟล์บทสนทนาเข้า data/dialogues.json
+  validate-grammar.mjs / merge-grammar.mjs  ตรวจและรวมบทเรียนไวยากรณ์
   build-dict.py       แปลงข้อมูลเปิดเป็น dict/
 ```
 
@@ -126,6 +130,12 @@ python -I tools/build-dict.py <โฟลเดอร์ไฟล์ต้นท�
 ```powershell
 node tools/validate-dialogues.mjs
 ```
+
+## ระดับ และการค้นพจนานุกรม
+
+- ผู้เรียนเลือกระดับได้ครั้งเดียว (`level` ใน state: 0 ทุกระดับ, 1–3) ใช้ร่วมกันในหน้าฝึกคำศัพท์ บทสนทนา และไวยากรณ์
+- พจนานุกรมรับได้ทั้งคำและความหมาย: พิมพ์ AI ในแท็บจีนได้ 人工智能 พิมพ์ไทยในแท็บญี่ปุ่นได้คำญี่ปุ่น
+  ทำงานโดยเชื่อมผ่านพจนานุกรมอังกฤษ (คำแปลจาก Open Multilingual Wordnet) และคำในคลังศัพท์ที่ตรงตัวขึ้นก่อน (`search()` ใน `js/dict.js`)
 
 ## เสียงและไมค์
 

@@ -7,7 +7,7 @@ import { t, label } from '../i18n.js';
 import { searchTerms, groupedDomains, domainById } from '../data.js';
 import { ICON, termBlock, meaningText, speakBtn, starBtn, domainTag, langLabel, toast } from '../components.js';
 import { getState, toggleSaved, isSaved, gradeSaved, toggleStar } from '../store.js';
-import { search as dictSearch, lookup, gist, thaiOf } from '../dict.js';
+import { search as dictSearch, lookup, gist, thaiOf, readingOf } from '../dict.js';
 import { startSession } from './practice.js';
 
 const DICT_LANGS = ['en', 'zh', 'ja'];
@@ -117,7 +117,7 @@ async function drawResults(box, ctx) {
     const hits = await dictSearch(ui.dlang, q);
     const rows = await Promise.all(hits.map(async (h) => {
       const entry = await lookup(h.lang, h.word);
-      return { ...h, gist: gist(h.lang, entry), th: thaiOf(h.lang, entry, 3).join(', ') };
+      return { ...h, gist: gist(h.lang, entry), th: thaiOf(h.lang, entry, 3).join(', '), reading: readingOf(h.lang, entry) };
     }));
     if (my !== token) return;
     box.innerHTML = rows.length ? `
@@ -126,7 +126,8 @@ async function drawResults(box, ctx) {
           <li class="word-row">
             <a class="dict-hit" href="#dict/${h.lang}/${encodeURIComponent(h.word)}">
               <span class="hw" lang="${LANG_ATTR[h.lang]}">${esc(h.word)}</span>
-              ${h.via || h.th ? `<span class="via" lang="th">${esc(h.via || h.th)}</span>` : ''}
+              ${h.reading && h.reading !== h.word ? `<span class="reading">${esc(h.reading)}</span>` : ''}
+              ${h.th ? `<span class="via" lang="th">${esc(h.th)}</span>` : ''}
               <span class="gist">${esc(h.gist)}</span>
             </a>
             ${saveBtn(h.lang, h.word, h.th ? `${h.th} · ${h.gist}` : h.gist)}

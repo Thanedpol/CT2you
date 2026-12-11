@@ -1,6 +1,8 @@
 // Loads the big static dictionaries in dict/ (built by tools/build-dict.py) one shard at a time.
 // The bucket rules here mirror the build script; change both together.
 
+import { db } from './data.js';
+
 const BASE = 'dict/';
 const cache = new Map();
 let meta = null;
@@ -82,6 +84,95 @@ export async function lookup(lang, word) {
 const LIMIT = 40;
 const byLength = (a, b) => a.length - b.length || a.localeCompare(b);
 
+// ---------- search by meaning ----------
+// A meaning typed in one language is bridged through the English dictionary, whose senses carry
+// Thai, Chinese and Japanese translations (Open Multilingual Wordnet). "AI" in the Chinese tab
+// finds 人工智能; "เรียน" in the Japanese tab finds 勉強 and 学ぶ.
+
+/** English headwords a Latin query stands for: exact forms first, else the closest prefix matches. */
+async function englishWords(q, m) {
+  const forms = [...new Set([q, q.toLowerCase(), q.length <= 5 ? q.toUpperCase() : q, q[0].toUpperCase() + q.slice(1).toLowerCase()])];
+  const exact = [];
+  for (const f of forms) if (await lookup('en', f)) exact.push(f);
+  if (exact.length) return { words: exact, exact: true };
+  const key = latinKey(q);
+  if (!key.replace(/_/g, '')) return { words: [], exact: false };
+  const file = await getJson(`en/${bucket(key, m.en.split)}.json`);
+  const words = Object.keys(file).filter((w) => latinKey(w).startsWith(key)).sort(byLength).slice(0, 3);
+  return { words, exact: false };
+}
+
+/** True when the entry's first meaning is the English word itself ("study", "to study"). */
+function mainMeaningIs(target, entry, en) {
+  const want = en.toLowerCase();
+  const glosses = target === 'zh' ? String(entry.d?.[0] ?? '').split(/[;,]/) : entry[0]?.d?.[0]?.g ?? [];
+  return glosses.some((g) => {
+    const s = g.trim().toLowerCase().replace(/\s*\(.*?\)\s*/g, ' ').trim();
+    return s === want || s === `to ${want}`;
+  });
+}
+
+/**
+ * Translations into target of the given English words, kept only when the target dictionary has them.
+ * Ranked: Thai meaning matches the query, then the word's main meaning is the English word, then Wordnet order.
+ */
+async function fromEnglish(target, sources, max = 15, thai = '') {
+  const candidates = [];
+  for (const { en, via, viaLang } of sources) {
+    const entry = await lookup('en', en);
+    for (const sense of entry?.s ?? []) for (const w of sense[target] ?? []) candidates.push({ w, en, via, viaLang });
+  }
+  const found = [];
+  const seen = new Set();
+  for (const c of candidates.slice(0, 40)) {
+    // Wordnet gives Chinese adjectives as "快乐的"; the dictionary lists "快乐".
+    const forms = target === 'zh' && c.w.endsWith('的') ? [c.w, c.w.slice(0, -1)] : [c.w];
+    for (const f of forms) {
+      if (seen.has(f)) break;
+      const entry = await lookup(target, f);
+      if (!entry) continue;
+      seen.add(f);
+      const score = found.length
+        - (mainMeaningIs(target, entry, c.en) ? 1000 : 0)
+        - (thai && thaiOf(target, entry, 20).includes(thai) ? 2000 : 0);
+      found.push({ hit: { word: f, lang: target, via: c.via, viaLang: c.viaLang }, score });
+      break;
+    }
+  }
+  return found.sort((a, b) => a.score - b.score).slice(0, max).map((x) => x.hit);
+}
+
+/**
+ * English words for a Chinese or Japanese word (each entry lists its English Wordnet lemmas).
+ * Words that appear in the entry's own definitions come first: 学习 gives learn and study before memorize.
+ */
+async function englishOf(lang, word) {
+  const entry = await lookup(lang, word);
+  if (!entry) return [];
+  const words = lang === 'zh' ? entry.en ?? [] : entry.flatMap((e) => e.en ?? []);
+  const defs = (lang === 'zh' ? entry.d ?? [] : entry.flatMap((e) => (e.d ?? []).flatMap((d) => d.g ?? []))).join('; ').toLowerCase();
+  // Whole-word match without regex escaping: compare space-padded runs of letters.
+  const padded = (x) => ` ${x.toLowerCase().replace(/[^a-z]+/g, ' ').trim()} `;
+  const inDefs = (w) => padded(defs).includes(padded(w));
+  return [...words.filter(inDefs), ...words.filter((w) => !inDefs(w))];
+}
+
+/**
+ * Thai words matching a Thai query, each with the English words it translates.
+ * exactOnly: use just the exact Thai word when there is one (bridging to Chinese or Japanese,
+ * where longer Thai phrases that start the same way pull in unrelated words).
+ */
+async function thaiMatches(q, exactOnly = false) {
+  const file = await getJson(`th/${q.codePointAt(0).toString(16).padStart(4, '0')}.json`);
+  if (exactOnly && file[q]) return [{ th: q, en: file[q] }];
+  return Object.keys(file).filter((k) => k.startsWith(q)).sort(byLength).slice(0, 12).map((th) => ({ th, en: file[th] }));
+}
+
+const merge = (...lists) => {
+  const seen = new Set();
+  return lists.flat().filter((h) => !seen.has(h.word) && seen.add(h.word)).slice(0, LIMIT);
+};
+
 /**
  * Search one dictionary. Returns [{ word, lang, via? }] where via is the
  * Thai word a result was found through.
@@ -89,24 +180,58 @@ const byLength = (a, b) => a.length - b.length || a.localeCompare(b);
 export async function search(lang, query) {
   const q = query.trim();
   if (!q) return [];
+  const [own, found] = await Promise.all([fromGlossary(lang, q), searchDict(lang, q)]);
+  return merge(own, found);
+}
+
+const VIA_LANG = { th: 'th', han: 'zh', kana: 'ja', latin: 'en' };
+
+/**
+ * Hand-checked translations from the curated glossary come first: a query that is exactly a glossary
+ * word in any language gives that word in the target language (kept only if the dictionary has it).
+ */
+async function fromGlossary(lang, q) {
+  const terms = db()?.terms;
+  if (!terms) return [];
+  const k = q.toLowerCase();
+  const words = [...new Set(terms
+    .filter((t) => [t.en.text, t.th.text, t.zh.text, t.ja.text, t.ja.kana].some((x) => x && x.toLowerCase() === k))
+    .map((t) => t[lang]?.text)
+    .filter((w) => w && w.toLowerCase() !== k))];
+  const viaLang = VIA_LANG[scriptOf(q)];
+  const out = [];
+  for (const word of words) if (await lookup(lang, word)) out.push({ word, lang, via: q, viaLang });
+  return out;
+}
+
+async function searchDict(lang, q) {
   const m = await loadMeta();
   const script = scriptOf(q);
 
   if (script === 'th') {
-    // Thai search goes through the English dictionary.
-    const file = await getJson(`th/${q.codePointAt(0).toString(16).padStart(4, '0')}.json`);
-    const thai = Object.keys(file).filter((k) => k.startsWith(q)).sort(byLength).slice(0, 12);
-    const out = [];
+    // A Thai meaning: Thai → English words → (for zh/ja) their translations.
+    const thai = await thaiMatches(q, lang !== 'en');
+    const english = [];
     const seen = new Set();
-    for (const th of thai) {
-      for (const word of file[th]) {
-        if (!seen.has(word)) { seen.add(word); out.push({ word, lang: 'en', via: th }); }
-      }
+    for (const { th, en } of thai) {
+      for (const word of en) if (!seen.has(word)) { seen.add(word); english.push({ word, lang: 'en', via: th, viaLang: 'th' }); }
     }
-    return out.slice(0, LIMIT);
+    if (lang === 'en') return english.slice(0, LIMIT);
+    return fromEnglish(lang, english.slice(0, 12).map((h) => ({ en: h.word, via: h.via, viaLang: 'th' })), LIMIT, q);
   }
 
-  if (lang === 'en' || (script === 'latin' && lang !== 'zh' && lang !== 'ja')) {
+  if (lang === 'en' && script !== 'latin') {
+    // Chinese or Japanese typed in the English tab: show the English words it means.
+    const words = [...new Set([...(await englishOf('zh', q)), ...(await englishOf('ja', q))])];
+    return words.slice(0, LIMIT).map((word) => ({ word, lang: 'en', via: q, viaLang: script === 'kana' ? 'ja' : 'zh' }));
+  }
+
+  if (lang === 'zh' && script === 'kana') {
+    const english = await englishOf('ja', q);
+    return fromEnglish('zh', english.slice(0, 6).map((en) => ({ en, via: q, viaLang: 'ja' })), LIMIT);
+  }
+
+  if (lang === 'en') {
     const key = latinKey(q);
     if (!key.replace(/_/g, '')) return [];
     const file = await getJson(`en/${bucket(key, m.en.split)}.json`);
@@ -116,11 +241,16 @@ export async function search(lang, query) {
 
   if (lang === 'zh') {
     if (script === 'latin') {
+      // Latin text may be pinyin or an English meaning: search both.
       const key = pinyinKey(q);
-      if (!key) return [];
-      const file = await getJson(`zh/p/${bucket(key, m.zh.split)}.json`);
-      const words = Object.keys(file).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => file[k]);
-      return [...new Set(words)].slice(0, LIMIT).map((word) => ({ word, lang: 'zh' }));
+      const bySound = async () => {
+        if (!key) return [];
+        const file = await getJson(`zh/p/${bucket(key, m.zh.split)}.json`);
+        const words = Object.keys(file).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => file[k]);
+        return [...new Set(words)].slice(0, LIMIT).map((word) => ({ word, lang: 'zh' }));
+      };
+      const [sound, meaning] = await Promise.all([bySound(), byMeaning('zh', q, m)]);
+      return meaning.exact ? merge(meaning.hits, sound) : merge(sound, meaning.hits);
     }
     const file = await getJson(`zh/c/${charFile(q)}.json`);
     return Object.keys(file).filter((w) => w.startsWith(q)).sort(byLength)
@@ -129,11 +259,16 @@ export async function search(lang, query) {
 
   // Japanese
   if (script === 'latin') {
+    // Latin text may be romaji or an English meaning: search both.
     const key = romajiKey(q);
-    if (!key) return [];
-    const file = await getJson(`ja/r/${bucket(key, m.ja.split)}.json`);
-    const words = Object.keys(file).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => file[k]);
-    return [...new Set(words)].slice(0, LIMIT).map((word) => ({ word, lang: 'ja' }));
+    const bySound = async () => {
+      if (!key) return [];
+      const file = await getJson(`ja/r/${bucket(key, m.ja.split)}.json`);
+      const words = Object.keys(file).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => file[k]);
+      return [...new Set(words)].slice(0, LIMIT).map((word) => ({ word, lang: 'ja' }));
+    };
+    const [sound, meaning] = await Promise.all([bySound(), byMeaning('ja', q, m)]);
+    return meaning.exact ? merge(meaning.hits, sound) : merge(sound, meaning.hits);
   }
   const heads = await getJson(`ja/c/${charFile(q)}.json`);
   const direct = Object.keys(heads).filter((w) => w.startsWith(q)).sort(byLength);
@@ -144,6 +279,21 @@ export async function search(lang, query) {
     byReading = Object.keys(kana).filter((k) => k.startsWith(hq)).sort(byLength).flatMap((k) => kana[k]);
   }
   return [...new Set([...direct, ...byReading])].slice(0, LIMIT).map((word) => ({ word, lang: 'ja' }));
+}
+
+/** Results for a Latin query read as an English meaning; exact says the query is itself an English word. */
+async function byMeaning(target, q, m) {
+  const { words, exact } = await englishWords(q, m);
+  const hits = await fromEnglish(target, words.map((en) => ({ en, via: en, viaLang: 'en' })));
+  return { hits, exact: exact && hits.length > 0 };
+}
+
+/** How a result is said: pinyin, kana and romaji, or IPA. */
+export function readingOf(lang, entry) {
+  if (!entry) return '';
+  if (lang === 'zh') return entry.py?.[0] ?? '';
+  if (lang === 'ja') return [entry[0]?.r, entry[0]?.ro].filter(Boolean).join(' · ');
+  return entry.ipa ? `/${String(entry.ipa).replace(/^\/|\/$/g, '')}/` : '';
 }
 
 /** A short one-line meaning for a result list. */

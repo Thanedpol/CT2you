@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 import { db } from '../data.js';
 import { ICON } from '../components.js';
 import { renderZh, pinyinLine } from '../pron.js';
-import { loadMeta, lookup, search, gist, scriptOf } from '../dict.js';
+import { loadMeta, lookup, search, gist, scriptOf, readingOf, thaiOf } from '../dict.js';
 
 const LANGS = ['en', 'zh', 'ja'];
 const LANG_ATTR = { en: 'en', zh: 'zh-Hans', ja: 'ja', th: 'th' };
@@ -123,7 +123,12 @@ async function runSearch(box) {
   box.innerHTML = `<p class="loading">${esc(t('dict.searching'))}</p>`;
   try {
     const hits = await search(state.lang, q);
-    const withGist = await Promise.all(hits.map(async (h) => ({ ...h, gist: gist(h.lang, await lookup(h.lang, h.word)) })));
+    const withGist = await Promise.all(hits.map(async (h) => {
+      const entry = await lookup(h.lang, h.word);
+      // Thai meanings first when the dictionary has them, then the English definition.
+      const thai = thaiOf(h.lang, entry, 3).join(', ');
+      return { ...h, gist: thai ? `${thai} · ${gist(h.lang, entry)}` : gist(h.lang, entry), reading: readingOf(h.lang, entry) };
+    }));
     if (my !== token) return;
     if (!withGist.length) {
       box.innerHTML = `<div class="empty"><h2>${esc(t('dict.empty', { q }))}</h2><p>${esc(t(scriptOf(q) === 'latin' && state.lang !== 'en' ? 'dict.emptyLatin' : 'dict.emptyHint'))}</p></div>`;
@@ -135,7 +140,8 @@ async function runSearch(box) {
           <li>
             <a class="dict-hit" href="${wordHref(h.lang, h.word)}">
               <span class="hw" lang="${LANG_ATTR[h.lang]}">${esc(h.word)}</span>
-              ${h.via ? `<span class="via" lang="th">${esc(h.via)}</span>` : ''}
+              ${h.reading && h.reading !== h.word ? `<span class="reading">${esc(h.reading)}</span>` : ''}
+              ${h.via && h.via !== h.word ? `<span class="via">${esc(t('dict.via'))} <span lang="${LANG_ATTR[h.viaLang] ?? 'th'}">${esc(h.via)}</span></span>` : ''}
               <span class="gist">${esc(h.gist)}</span>
             </a>
           </li>`).join('')}

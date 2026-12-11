@@ -74,20 +74,29 @@ export function newsSources(limit = 5) {
 }
 export const langById = (code) => DB.languages.find((l) => l.code === code);
 
-// ----- Conversations (data/dialogues.json), loaded the first time the conversation page opens -----
-const DIALOGUES_URL = 'data/dialogues.json';
-let dialoguesPromise = null;
+// ----- Extra data files, loaded the first time a page needs them -----
+const lazy = new Map();
 
-export function loadDialogues() {
-  dialoguesPromise ??= fetch(DIALOGUES_URL, { cache: 'no-cache' })
-    .then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    })
-    .then((json) => {
-      const list = Array.isArray(json.dialogues) ? json.dialogues : [];
-      return { list, byId: new Map(list.map((d) => [d.id, d])) };
-    });
-  dialoguesPromise.catch(() => { dialoguesPromise = null; });
-  return dialoguesPromise;
+/** Fetch a JSON list once (key holds the array) and index it by id. A failed load can be retried. */
+function loadList(url, key) {
+  if (!lazy.has(url)) {
+    const p = fetch(url, { cache: 'no-cache' })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((json) => {
+        const list = Array.isArray(json[key]) ? json[key] : [];
+        return { list, byId: new Map(list.map((x) => [x.id, x])) };
+      });
+    lazy.set(url, p);
+    p.catch(() => lazy.delete(url));
+  }
+  return lazy.get(url);
 }
+
+/** Conversations for the conversation page. */
+export const loadDialogues = () => loadList('data/dialogues.json', 'dialogues');
+
+/** Basics and grammar lessons for the practice page. */
+export const loadGrammar = () => loadList('data/grammar.json', 'lessons');

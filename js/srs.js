@@ -81,8 +81,9 @@ export function kindsFor(methods, canSpeak) {
  * Build one practice set.
  * Order of priority: cards due for review, then unseen words ranked by
  * starred > this week's focus > other chosen topics > everything else, easier first.
+ * level (1–3) keeps only words of that level; 0 means every level. A chosen list (ids) ignores it.
  */
-export function buildSession({ terms, journey, cards, starred, day, domain = null, ids = null, canSpeak = false }) {
+export function buildSession({ terms, journey, cards, starred, day, domain = null, ids = null, level = 0, canSpeak = false }) {
   const lang = journey.target;
   const cardOf = (t) => cards[cardKey(t.id, lang)];
   const kinds = kindsFor(journey.methods, canSpeak);
@@ -98,7 +99,7 @@ export function buildSession({ terms, journey, cards, starred, day, domain = nul
     return { items, extra: false, counts: { fresh: items.filter((x) => x.isNew).length, due: 0 } };
   }
 
-  const pool = domain ? terms.filter((t) => t.domain === domain) : terms;
+  const pool = terms.filter((t) => (!domain || t.domain === domain) && (!level || t.level === level));
   const nNew = dailyNew(journey.minutes);
 
   const due = pool

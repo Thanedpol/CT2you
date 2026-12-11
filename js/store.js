@@ -11,11 +11,14 @@ const blank = () => ({
   ui: null,          // 'th' | 'en' | null (follow browser)
   autoplay: true,
   hidePron: false,
+  level: 0,          // word and conversation level to practise: 0 all, 1 beginner, 2 intermediate, 3 advanced
   journey: null,     // see journey.js for the shape
   cards: {},         // { "termId:lang": { box, due, seen, right, last } }
   days: {},          // { "YYYY-MM-DD": answers that day }
   starred: [],       // term ids (glossary words saved to "My words")
   saved: [],         // dictionary words saved to "My words": { lang, word, gist, added, seen, right }
+  lessons: {},       // grammar lessons: { "zh-g01": { best, total, last } }
+  lessonLang: null,  // language lessons are read in: 'th' | 'en' (null follows the interface)
 });
 
 let state = blank();
@@ -34,6 +37,9 @@ function read() {
       days: s.days && typeof s.days === 'object' ? s.days : {},
       starred: Array.isArray(s.starred) ? s.starred : [],
       saved: Array.isArray(s.saved) ? s.saved.filter((x) => x && x.lang && x.word) : [],
+      level: [0, 1, 2, 3].includes(s.level) ? s.level : 0,
+      lessons: s.lessons && typeof s.lessons === 'object' ? s.lessons : {},
+      lessonLang: ['th', 'en'].includes(s.lessonLang) ? s.lessonLang : null,
     };
   } catch {
     return blank();
@@ -113,6 +119,14 @@ export function gradeSaved(lang, word, knew) {
     item.seen += 1;
     if (knew) item.right += 1;
     item.last = Date.now();
+  });
+}
+
+/** Record a lesson quiz result; keeps the best score. */
+export function recordLesson(id, right, total) {
+  update((s) => {
+    const prev = s.lessons[id];
+    s.lessons[id] = { best: Math.max(prev?.best ?? 0, right), total, last: Date.now() };
   });
 }
 

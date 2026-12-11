@@ -7,8 +7,9 @@ import { buildSession, kindsFor, estimateMinutes, GRADE } from '../srs.js';
 import { isCorrect, spokenMatch, firstChar } from '../pron.js';
 import { speak, canDictate, startListening, stopListening } from '../speech.js';
 import {
-  ICON, termBlock, meaningText, meaningLang, speakBtn, slowBtn, exampleBlock, noteBlock, langLabel, toast,
+  ICON, termBlock, meaningText, meaningLang, speakBtn, slowBtn, exampleBlock, noteBlock, langLabel, toast, levelPicker,
 } from '../components.js';
+import * as grammar from './grammar.js';
 
 const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
 const ALL_KINDS = ['card', 'choice', 'type', 'speak'];
@@ -30,7 +31,7 @@ export function startSession(ctx, { domain = null, ids = null } = {}) {
   const s = getState();
   const plan = buildSession({
     terms: ctx.db.terms, journey: ctx.journey, cards: s.cards, starred: s.starred,
-    day: today(), domain, ids, canSpeak: canDictate(),
+    day: today(), domain, ids, level: ids ? 0 : s.level, canSpeak: canDictate(),
   });
   if (!plan.items.length) {
     toast(t('session.empty'));
@@ -46,10 +47,24 @@ export function startSession(ctx, { domain = null, ids = null } = {}) {
 export function onLeave() {
   if (session?.live) stopListening();
   if (finished()) session = null;
+  grammar.onLeave();
+}
+
+const onGrammar = () => location.hash.startsWith('#practice/grammar');
+
+/** Tabs at the top of the practice page: vocabulary sets, or basics and grammar. */
+function practiceTabs() {
+  const g = onGrammar();
+  return `
+    <nav class="seg practice-tabs" aria-label="${esc(t('practice.tabs'))}">
+      <a href="#practice" ${g ? '' : 'aria-current="page"'}>${esc(t('practice.tabWords'))}</a>
+      <a href="#practice/grammar" ${g ? 'aria-current="page"' : ''}>${esc(t('practice.tabGrammar'))}</a>
+    </nav>`;
 }
 
 export function render(el, ctx) {
   ctxRef = ctx;
+  if (onGrammar()) { grammar.render(el, ctx, practiceTabs()); return; }
   if (!session) renderIdle(el, ctx);
   else if (finished()) renderSummary(el, ctx);
   else renderItem(el, ctx);
@@ -57,7 +72,7 @@ export function render(el, ctx) {
 }
 
 export function onKey(e) {
-  if (!session || finished() || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (onGrammar() || !session || finished() || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   const interactive = tag === 'BUTTON' || tag === 'A';
@@ -203,19 +218,26 @@ function makeOptions(term, lang, native, terms) {
 function renderIdle(el, ctx) {
   const { db, journey: j } = ctx;
   const s = getState();
-  const plan = buildSession({ terms: db.terms, journey: j, cards: s.cards, starred: s.starred, day: today(), canSpeak: canDictate() });
+  const plan = buildSession({ terms: db.terms, journey: j, cards: s.cards, starred: s.starred, day: today(), level: s.level, canSpeak: canDictate() });
+  const atLevel = (list) => (s.level ? list.filter((x) => x.level === s.level) : list);
   const active = new Set(['card', ...kindsFor(j.methods, canDictate())]);
   const wantsSpeak = j.methods.includes('speak');
   const kinds = ALL_KINDS.filter((k) => active.has(k) || (k === 'speak' && wantsSpeak));
 
   el.innerHTML = `
     ${ctx.isDemo ? `<div class="banner"><p>${esc(t('demo.text'))}</p><a class="btn btn-primary" href="#journey">${esc(t('demo.cta'))}</a></div>` : ''}
+    ${practiceTabs()}
     <header class="view-head">
       <h1>${esc(t('practice.titleLang', { lang: langLabel(j.target) }))}</h1>
       <p class="lead">${esc(t('practice.lead'))}</p>
     </header>
     <div class="practice-idle">
       <section class="panel">
+        <div class="level-row">
+          <h2 id="level-title">${esc(t('level.pick'))}</h2>
+          ${levelPicker(s.level)}
+          <p class="muted small">${esc(t('level.pickHint'))}</p>
+        </div>
         <div class="today-nums">
           <div><b>${plan.counts.fresh}</b><span>${esc(t('today.new'))}</span></div>
           <div><b>${plan.counts.due}</b><span>${esc(t('today.review'))}</span></div>
@@ -233,7 +255,7 @@ function renderIdle(el, ctx) {
       <div class="stack">
         <section class="panel">
           <h2>${esc(t('practice.byDomain'))}</h2>
-          <div class="chips">${db.domains.map((d) => `<button type="button" class="chip" data-domain="${esc(d.id)}">${esc(label(d.label))} <span class="count">${(db.byDomain[d.id] ?? []).length}</span></button>`).join('')}</div>
+          <div class="chips">${db.domains.map((d) => `<button type="button" class="chip" data-domain="${esc(d.id)}">${esc(label(d.label))} <span class="count">${atLevel(db.byDomain[d.id] ?? []).length}</span></button>`).join('')}</div>
         </section>
         <section class="panel">
           <h2>${esc(t('practice.settings'))}</h2>
@@ -244,6 +266,8 @@ function renderIdle(el, ctx) {
     </div>`;
 
   el.onclick = (e) => {
+    const lv = e.target.closest('[data-level-pick]');
+    if (lv) { setOption('level', Number(lv.dataset.levelPick)); rerender(); return; }
     if (e.target.closest('[data-start]')) startSession(ctx);
     const d = e.target.closest('[data-domain]');
     if (d) startSession(ctx, { domain: d.dataset.domain });

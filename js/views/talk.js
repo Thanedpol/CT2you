@@ -5,12 +5,13 @@
 import { esc, shuffle, similarity } from '../util.js';
 import { t, label } from '../i18n.js';
 import { LANG_CODES, groupedDomains, domainById, loadDialogues } from '../data.js';
-import { ICON, langLabel, toast } from '../components.js';
+import { ICON, langLabel, toast, levelPicker } from '../components.js';
+import { getState, setOption } from '../store.js';
 import { pinyinLine, normalize } from '../pron.js';
 import { speak, canDictate, startListening, stopListening } from '../speech.js';
 
 const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
-const filters = { domain: 'all', level: 0 };
+const filters = { domain: 'all' };
 const view = { show: null, mode: 'read', pron: true, trans: true };
 let data = null;
 let state = null;      // reply mode progress for the open dialogue
@@ -55,7 +56,8 @@ function roleT(key, d) {
 
 function renderList(el, ctx) {
   state = null;
-  const list = data.list.filter((d) => (filters.domain === 'all' || d.domain === filters.domain) && (!filters.level || d.level === filters.level));
+  const level = getState().level;
+  const list = data.list.filter((d) => (filters.domain === 'all' || d.domain === filters.domain) && (!level || d.level === level));
   // One row per topic, in the glossary's topic order.
   const groups = groupedDomains().flatMap((g) => g.domains)
     .map((dom) => ({ dom, items: list.filter((d) => d.domain === dom.id) }))
@@ -66,7 +68,7 @@ function renderList(el, ctx) {
       <h1>${esc(t('talk.title'))}</h1>
       <p class="lead">${esc(t('talk.lead', { n: data.list.length, d: new Set(data.list.map((d) => d.domain)).size }))}</p>
     </header>
-    <div class="filters filters-2">
+    <div class="talk-filters">
       <label>
         <span class="sr">${esc(t('glo.domains'))}</span>
         <select id="tdomain" class="input">
@@ -74,12 +76,7 @@ function renderList(el, ctx) {
           ${groupedDomains().map((g) => `<optgroup label="${esc(label(g.label) || t('glo.domains'))}">${g.domains.map((x) => `<option value="${esc(x.id)}" ${filters.domain === x.id ? 'selected' : ''}>${esc(label(x.label))}</option>`).join('')}</optgroup>`).join('')}
         </select>
       </label>
-      <label>
-        <span class="sr">${esc(t('glo.level'))}</span>
-        <select id="tlevel" class="input">
-          ${[0, 1, 2, 3].map((n) => `<option value="${n}" ${filters.level === n ? 'selected' : ''}>${esc(t(`level.${n}`))}</option>`).join('')}
-        </select>
-      </label>
+      ${levelPicker(level)}
     </div>
     ${groups.length ? groups.map((g) => `
       <section class="talk-group">
@@ -98,9 +95,11 @@ function renderList(el, ctx) {
       </section>`).join('') : `<div class="empty"><h2>${esc(t('talk.empty'))}</h2></div>`}`;
 
   el.onchange = (e) => {
-    if (e.target.id === 'tdomain') filters.domain = e.target.value;
-    if (e.target.id === 'tlevel') filters.level = Number(e.target.value);
-    ctx.rerender();
+    if (e.target.id === 'tdomain') { filters.domain = e.target.value; ctx.rerender(); }
+  };
+  el.onclick = (e) => {
+    const lv = e.target.closest('[data-level-pick]');
+    if (lv) { setOption('level', Number(lv.dataset.levelPick)); ctx.rerender(); }
   };
 }
 

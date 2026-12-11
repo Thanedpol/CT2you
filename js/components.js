@@ -8,6 +8,13 @@ import { getState } from './store.js';
 
 const LANG_ATTR = { en: 'en', th: 'th', zh: 'zh-Hans', ja: 'ja' };
 
+/** The learner's level choice (shared by practice and conversations). Clicks carry data-level-pick. */
+export function levelPicker(current, labelKey = 'level.pick') {
+  return `<div class="seg seg-sm level-pick" role="group" aria-label="${esc(t(labelKey))}">
+    ${[0, 1, 2, 3].map((n) => `<button type="button" data-level-pick="${n}" aria-pressed="${current === n}">${esc(t(`level.${n}`))}</button>`).join('')}
+  </div>`;
+}
+
 export const ICON = {
   speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>',

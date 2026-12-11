@@ -23,7 +23,7 @@ export function render(el, ctx) {
   const seen = db.terms.filter((term) => cardOf(term));
   const mastered = seen.filter((term) => isMastered(cardOf(term)));
   const due = seen.filter((term) => isDue(cardOf(term), day));
-  const plan = buildSession({ terms: db.terms, journey: j, cards: s.cards, starred: s.starred, day, canSpeak: ctx.canDictate() });
+  const plan = buildSession({ terms: db.terms, journey: j, cards: s.cards, starred: s.starred, day, level: s.level, canSpeak: ctx.canDictate() });
   // Practised this language today (days[] counts every language).
   const practisedToday = seen.some((term) => cardOf(term).last === day);
   const total = plan.counts.fresh + plan.counts.due;
