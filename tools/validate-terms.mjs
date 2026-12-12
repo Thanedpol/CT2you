@@ -19,7 +19,11 @@ export const DOMAINS = {
   jobs: 'job', sport: 'sport', finance: 'fin', marketing: 'mkt', society: 'soc', energy: 'nrg', space: 'space',
   fruit: 'fruit', veg: 'veg', spice: 'spice', dishes: 'dish', tools: 'tool',
   family: 'fam', colors: 'color', shopping: 'shop', clothes: 'cloth', animals: 'anim', weather: 'wthr', arts: 'art',
+  grammar: 'gram',
 };
+
+// Part of speech of the meaning taught (see js/i18n.js pos.*). Optional in new batches until tagged.
+export const POS = ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'num', 'phrase'];
 
 const HAN = /\p{Script=Han}/u;
 const THAI = /\p{Script=Thai}/u;
@@ -27,6 +31,7 @@ const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー・\s]+$/u;
 const LATIN_ROM = /^[\p{Script=Latin}\p{M}ʉɔɛəŋ0-9' .,\-·()]+$/u;
 const PINYIN_TONE = /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]/;
 
+const files = process.argv.slice(2);
 const errors = [];
 const warns = [];
 const err = (id, msg) => errors.push(`${id}: ${msg}`);
@@ -40,6 +45,9 @@ function checkTerm(t) {
   if (!prefix) err(id, `unknown domain "${t.domain}"`);
   else if (!new RegExp(`^${prefix}-\\d{2,3}$`).test(t.id)) err(id, `id should look like ${prefix}-NN`);
   if (![1, 2, 3].includes(t.level)) err(id, 'level must be 1, 2 or 3');
+  if (t.pos !== undefined && !POS.includes(t.pos)) err(id, `pos must be one of ${POS.join(', ')}`);
+  if (!files.length && t.pos === undefined) err(id, 'pos missing');
+  if (t.domain === 'grammar' && !['pron', 'prep', 'conj', 'int', 'det'].includes(t.pos)) err(id, 'grammar words must have pos pron, prep, conj, int or det');
 
   // English
   if (!str(t.en?.text)) err(id, 'en.text missing');
@@ -128,7 +136,6 @@ function checkExampleReadings(id, ex) {
   }
 }
 
-const files = process.argv.slice(2);
 const seenIds = new Map();
 const seenEn = new Map();
 

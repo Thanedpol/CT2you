@@ -8,7 +8,7 @@ import { db } from '../data.js';
 import { ICON } from '../components.js';
 import { isOffline } from '../offline.js';
 import { renderZh, pinyinLine } from '../pron.js';
-import { loadMeta, lookup, search, scriptOf, readingOf, passes, isFiltering, browse, browseLetters, NO_FILTER } from '../dict.js';
+import { loadMeta, lookup, lookupKana, search, scriptOf, readingOf, thaiOf, passes, isFiltering, browse, browseLetters, NO_FILTER } from '../dict.js';
 import { filterControls, filterClick, filterChange } from '../dict-filters.js';
 import { createDeck, renderDeck, deckClick, shortGist } from '../flashcards.js';
 
@@ -415,6 +415,45 @@ async function renderDetail(el, { lang, word }) {
   const body = lang === 'en' ? detailEn(word, entry) : lang === 'zh' ? detailZh(word, entry) : detailJa(word, entry);
   el.innerHTML = `${backLink()}<div class="dict-page">${body}</div>`;
   document.title = `${word} · ${t('dict.title')} · Thankful`;
+  fillTranslations(el, my);
+}
+
+const KANA_WORD = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
+
+/** Reading (HTML) and Thai meaning of a Chinese or Japanese word, or null when the dictionary lacks it. */
+async function readingAndThai(lang, w) {
+  const entry = await lookup(lang, w);
+  if (lang === 'zh') {
+    // Open Multilingual Wordnet writes some adjectives with 的 (幸福的); CC-CEDICT has only 幸福.
+    const base = entry ? null : w.length > 2 && w.endsWith('的') ? await lookup('zh', w.slice(0, -1)) : null;
+    const e = entry ?? base;
+    if (!e) return null;
+    // A capitalised pinyin is a name's reading (Āi for Egypt); prefer the ordinary word's.
+    const py = e.py?.find((p) => p[0] === p[0].toLowerCase()) ?? e.py?.[0] ?? '';
+    return { read: pinyinLine(base ? `${py} de` : py), th: thaiOf('zh', e, 2) };
+  }
+  if (entry) return { read: esc([entry[0]?.r, entry[0]?.ro].filter(Boolean).join(' · ')), th: thaiOf('ja', entry, 2) };
+  if (!KANA_WORD.test(w)) return null;
+  const k = await lookupKana(w);
+  return k ? { read: esc(k.entry.ro), th: k.th } : null;
+}
+
+/** Add the pinyin or romaji and the Thai meaning after each Chinese and Japanese translation. */
+async function fillTranslations(el, my) {
+  const spots = [...el.querySelectorAll('[data-tr]')];
+  const found = new Map();
+  await Promise.all([...new Set(spots.map((s) => `${s.dataset.tr}|${s.dataset.w}`))].map(async (key) => {
+    const [lang, w] = key.split('|');
+    try { found.set(key, await readingAndThai(lang, w)); } catch { /* leave the word as it is */ }
+  }));
+  if (my !== token) return;
+  for (const s of spots) {
+    const lang = s.dataset.tr;
+    const r = found.get(`${lang}|${s.dataset.w}`);
+    if (!r) continue;
+    const th = r.th.join(', ');
+    s.insertAdjacentHTML('beforeend', `<span class="tr-read" lang="${lang === 'zh' ? 'zh-Latn' : 'ja'}">${r.read}</span>${th ? `<span class="tr-th" lang="th">${esc(th)}</span>` : ''}`);
+  }
 }
 
 const backLink = () => `<p class="crumbs"><a href="#dict">${esc(t('dict.back'))}</a></p>`;
@@ -452,17 +491,21 @@ function translations(sense, { skip = [], enLinks = false } = {}) {
   if (sense.en?.length && !skip.includes('en')) {
     rows.push(['en', enLinks ? sense.en.map((w) => `<a href="${wordHref('en', w)}">${esc(w)}</a>`).join(', ') : esc(sense.en.join(', ')), true]);
   }
-  if (sense.zh?.length && !skip.includes('zh')) {
-    rows.push(['zh', sense.zh.map((w) => `<a href="${wordHref('zh', w)}">${esc(w)}</a>`).join('、'), true]);
-  }
-  if (sense.ja?.length && !skip.includes('ja')) {
-    rows.push(['ja', sense.ja.map((w) => `<a href="${wordHref('ja', w)}">${esc(w)}</a>`).join('、'), true]);
+  for (const l of ['zh', 'ja']) {
+    if (!sense[l]?.length || skip.includes(l)) continue;
+    // The reading and Thai meaning of each word are filled in by fillTranslations() once looked up.
+    rows.push([l, `<span class="tr-words">${sense[l].map((w) => (w.includes('…')
+      // A pattern such as 在…里 is not a dictionary word: show it without a link or a lookup.
+      ? `<span class="tr-word">${esc(w)}</span>`
+      : `<span class="tr-word" data-tr="${l}" data-w="${esc(w)}"><a href="${wordHref(l, w)}">${esc(w)}</a></span>`)).join('')}</span>`, true]);
   }
   if (!rows.length) return '';
   return `<dl class="tr">${rows.map(([l, v, html]) => `<div><dt>${esc(t(`dict.lang.${l}`))}</dt><dd lang="${LANG_ATTR[l]}">${html ? v : esc(v)}</dd></div>`).join('')}</dl>`;
 }
 
-const POS_ORDER = ['n', 'v', 'a', 'r'];
+// Hand-written function-word senses (OWN_POS) come first: "in" is above all a preposition, "a" a determiner,
+// not WordNet's indium or angstrom. Then WordNet's classes in the usual order.
+const POS_ORDER = ['pron', 'det', 'prep', 'conj', 'int', 'n', 'v', 'a', 'r'];
 
 function detailEn(word, e) {
   const groups = {};
@@ -493,7 +536,7 @@ function detailEn(word, e) {
             </li>`).join('')}
         </ol>
       </section>`).join('')}
-    ${credit('en')}`;
+    ${credit('en', e)}`;
 }
 
 function detailZh(word, e) {
@@ -554,6 +597,10 @@ function summary(lang, syn, ant) {
     </section>`;
 }
 
-function credit(lang) {
-  return `<p class="source">${esc(t(`dict.credit.${lang}`))}</p>`;
+// Parts of speech WordNet lacks; their senses come from data/dict-en-extra.json, written for this site.
+const OWN_POS = ['pron', 'prep', 'conj', 'int', 'det'];
+
+function credit(lang, entry) {
+  const own = lang === 'en' && entry?.s.some((s) => OWN_POS.includes(s.p));
+  return `<p class="source">${own ? `${esc(t('dict.credit.own'))} ` : ''}${esc(t(`dict.credit.${lang}`))}</p>`;
 }

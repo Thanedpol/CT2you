@@ -18,7 +18,7 @@ export function filterControls(lang, f, { withClear = true } = {}) {
         <div class="dict-filter" role="group" aria-label="${esc(t('dict.pos'))}">
           <span class="dict-filter-name">${esc(t('dict.pos'))}</span>
           ${chip('data-fpos', '', !pos.includes(f.pos), t('dict.pos.all'))}
-          ${pos.map((p) => chip('data-fpos', p, f.pos === p, t(`dict.pos.${p}`))).join('')}
+          ${pos.map((p) => chip('data-fpos', p, f.pos === p, t(`pos.${p}`))).join('')}
         </div>` : ''}
       ${lang === 'zh' ? `
         <div class="dict-filter" role="group" aria-label="${esc(t('dict.chars'))}">

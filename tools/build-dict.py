@@ -1,6 +1,11 @@
 """Build the static dictionaries in dict/ from open data.
 
-    python -I tools/build-dict.py <source-dir>
+    python -I tools/build-dict.py <source-dir>              build everything
+    python -I tools/build-dict.py <source-dir> --only en,ja  rebuild some dictionaries, keep the rest
+
+Afterwards run node tools/build-thai-index.mjs (Thai search) and node tools/build-dict-browse.mjs (A-Z list).
+English pronouns, prepositions, conjunctions, interjections and determiners are not in WordNet;
+they come from data/dict-en-extra.json (hand-written, checked) and are put before the WordNet senses.
 
 <source-dir> must hold:
   wn/dict/{data,index}.{noun,verb,adj,adv}   Princeton WordNet 3.0 (WNdb-3.0.tar.gz, extracted)
@@ -374,13 +379,14 @@ def synset_antonyms(synsets, sid):
 
 
 def antonym_synsets(synsets, sid):
+    """Antonym synsets in WordNet's own order (a list, not a set, so every build gives the same output)."""
     s = synsets[sid]
-    targets = {t for sym, t, src, dst in s['ptrs'] if sym == '!'}
+    targets = [t for sym, t, src, dst in s['ptrs'] if sym == '!']
     if not targets and s['sat']:
         for sym, head, _, _ in s['ptrs']:
             if sym == '&' and head in synsets:
-                targets |= {t for sym2, t, _, _ in synsets[head]['ptrs'] if sym2 == '!'}
-    return targets
+                targets += [t for sym2, t, _, _ in synsets[head]['ptrs'] if sym2 == '!']
+    return list(dict.fromkeys(targets))
 
 
 # ---------- build: English ----------
@@ -423,6 +429,26 @@ def build_en(synsets, order, cmu, tha, cmn, jpn):
             e['ipa'] = ipa
         entries[lemma] = e
     return entries
+
+
+EXTRA_EN = ROOT / 'data' / 'dict-en-extra.json'
+
+
+def add_extra_en(entries, cmu):
+    """Hand-written senses for English function words, put before the WordNet senses of the same word."""
+    if not EXTRA_EN.exists():
+        return
+    extra = json.loads(EXTRA_EN.read_text(encoding='utf-8'))['words']
+    for word, senses in extra.items():
+        e = entries.get(word)
+        if e:
+            e['s'] = senses + e['s']
+        else:
+            e = {'s': senses}
+            ipa = pron_for(word, cmu)
+            if ipa:
+                e['ipa'] = ipa
+            entries[word] = e
 
 
 def pron_for(lemma, cmu):
@@ -628,15 +654,18 @@ def build_ja(synsets, jpn, tha, order):
     return entries
 
 
-POS_SHORT = [('noun', 'n'), ('verb', 'v'), ('adjective', 'a'), ('adverb', 'r'), ('expression', 'exp'),
-             ('pronoun', 'pron'), ('particle', 'prt'), ('conjunction', 'conj'), ('interjection', 'int'),
-             ('counter', 'ctr'), ('prefix', 'pre'), ('suffix', 'suf'), ('numeric', 'num')]
+# JMdict part-of-speech names, most specific first. Whole words only: "adverb" must not catch
+# "adverbial noun", and "verb" must not catch "adverb"; "pronoun" is checked before "noun".
+POS_SHORT = [(r'\bpronoun', 'pron'), (r'pre-noun adjectival', 'det'), (r'adjectival nouns|\badjective', 'a'),
+             (r'\badverb\b', 'r'), (r'\bnouns?\b', 'n'), (r'\bverbs?\b', 'v'), (r'expression', 'exp'),
+             (r'\bparticle', 'prt'), (r'conjunction', 'conj'), (r'interjection', 'int'), (r'\bcounter', 'ctr'),
+             (r'\bprefix', 'pre'), (r'\bsuffix', 'suf'), (r'\bnumeric', 'num')]
 
 
 def short_pos(text):
     t = text.lower()
-    for word, short in POS_SHORT:
-        if word in t:
+    for pattern, short in POS_SHORT:
+        if re.search(pattern, t):
             return short
     return ''
 
@@ -671,8 +700,21 @@ def write_ja(entries):
 # ---------- main ----------
 
 def main():
-    if OUT.exists():
-        shutil.rmtree(OUT)
+    only = None
+    if '--only' in sys.argv:
+        only = set(sys.argv[sys.argv.index('--only') + 1].split(','))
+    old = json.loads((OUT / 'meta.json').read_text(encoding='utf-8')) if only and (OUT / 'meta.json').exists() else {}
+    parts = {}
+    if only is None:
+        if OUT.exists():
+            shutil.rmtree(OUT)
+    else:
+        # Rebuilding some dictionaries: remove only their folders, keep the others and their meta.
+        for name in only:
+            for d in ({'en': ['en', 'th'], 'zh': ['zh'], 'ja': ['ja']}[name]):
+                if (OUT / d).exists():
+                    shutil.rmtree(OUT / d)
+    want = lambda name: only is None or name in only
     print('loading sources')
     cmu = load_cmu()
     synsets, order = load_wordnet()
@@ -680,13 +722,22 @@ def main():
     cmn = load_omw('wn-data-cmn.tab', 'cmn')
     jpn = load_omw('wn-data-jpn.tab', 'jpn')
 
-    print('building English')
-    en = write_en(build_en(synsets, order, cmu, tha, cmn, jpn))
-    th = write_th_index(synsets, order, tha)
-    print('building Chinese')
-    zh = write_zh(build_zh(synsets, cmn, tha, order))
-    print('building Japanese')
-    ja = write_ja(build_ja(synsets, jpn, tha, order))
+    if want('en'):
+        print('building English')
+        entries = build_en(synsets, order, cmu, tha, cmn, jpn)
+        add_extra_en(entries, cmu)
+        parts['en'] = write_en(entries)
+        parts['th'] = write_th_index(synsets, order, tha)
+    if want('zh'):
+        print('building Chinese')
+        parts['zh'] = write_zh(build_zh(synsets, cmn, tha, order))
+    if want('ja'):
+        print('building Japanese')
+        parts['ja'] = write_ja(build_ja(synsets, jpn, tha, order))
+    for name in ('en', 'th', 'zh', 'ja'):
+        if name not in parts:
+            parts[name] = old[name]
+    en, th, zh, ja = parts['en'], parts['th'], parts['zh'], parts['ja']
 
     meta = {
         'version': 1,

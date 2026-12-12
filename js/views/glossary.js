@@ -15,14 +15,16 @@ import { createDeck, renderDeck, deckClick } from '../flashcards.js';
 const DICT_LANGS = ['en', 'zh', 'ja'];
 const PAGE = 40;
 // show: the language words are listed in (null = the journey's target language).
-const ui = { tab: 'find', scope: 'glossary', q: '', domain: 'all', level: 0, show: null, dlang: 'en', limit: PAGE };
+const ui = { tab: 'find', scope: 'glossary', q: '', domain: 'all', level: 0, pos: '', show: null, dlang: 'en', limit: PAGE };
+// Parts of speech in the order learners are taught them; only those the glossary has are shown.
+const POS_ORDER = ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'num', 'phrase'];
 let cards = null;      // flashcard run over kept dictionary words
 let token = 0;
 let debounce = 0;
 
 /** Open the glossary on one topic (used by the home page's topic list). */
 export function showDomain(id) {
-  Object.assign(ui, { tab: 'find', scope: 'glossary', q: '', level: 0, domain: id, limit: PAGE });
+  Object.assign(ui, { tab: 'find', scope: 'glossary', q: '', level: 0, pos: '', domain: id, limit: PAGE });
   cards = null;
 }
 
@@ -108,12 +110,30 @@ function renderFind(box, ctx) {
           </select>
         </label>` : ''}
     </div>
+    ${ui.scope === 'glossary' ? posFilter(db) : ''}
     <div id="w-results" aria-live="polite"></div>`;
   drawResults(box.querySelector('#w-results'), ctx);
 }
 
 function glossaryList() {
-  return searchTerms({ q: ui.q, domain: ui.domain, level: ui.level });
+  return searchTerms({ q: ui.q, domain: ui.domain, level: ui.level, pos: ui.pos });
+}
+
+/** Part-of-speech chips with how many glossary words each has, and what the chosen one means. */
+function posFilter(db) {
+  const count = {};
+  for (const term of db.terms) if (term.pos) count[term.pos] = (count[term.pos] ?? 0) + 1;
+  const list = POS_ORDER.filter((p) => count[p]);
+  if (!list.length) return '';
+  return `
+    <div class="glo-pos">
+      <div class="dict-filter" role="group" aria-label="${esc(t('glo.pos'))}">
+        <span class="dict-filter-name">${esc(t('glo.pos'))}</span>
+        <button type="button" class="chip" data-gpos="" aria-pressed="${!ui.pos}">${esc(t('glo.posAll'))}</button>
+        ${list.map((p) => `<button type="button" class="chip" data-gpos="${p}" aria-pressed="${ui.pos === p}">${esc(t(`pos.${p}`))} <span class="count">${count[p].toLocaleString()}</span></button>`).join('')}
+      </div>
+      ${ui.pos ? `<p class="glo-pos-info"><strong>${esc(t(`pos.${ui.pos}`))}</strong> ${esc(t(`posInfo.${ui.pos}`))}</p>` : ''}
+    </div>`;
 }
 
 async function drawResults(box, ctx) {
@@ -167,6 +187,7 @@ function resultsSub(n) {
   const parts = [t('glo.count', { n })];
   if (ui.q.trim() && ui.domain !== 'all') parts.push(label(domainById(ui.domain)?.label));
   if (ui.level) parts.push(t(`level.${ui.level}`));
+  if (ui.pos) parts.push(t(`pos.${ui.pos}`));
   return parts.join(' · ');
 }
 
@@ -177,7 +198,7 @@ function termRow(term, show, ctx) {
         ${termBlock(term, show, ctx.journey.native, 'md')}
         <span class="meaning">${meaningText(term, show, ctx.journey.native)}</span>
       </button>
-      <div class="row-side">${domainTag(term.domain)}${speakBtn(term, show)}${starBtn(term)}</div>
+      <div class="row-side">${term.pos ? `<span class="tag tag-pos">${esc(t(`pos.${term.pos}`))}</span>` : ''}${domainTag(term.domain)}${speakBtn(term, show)}${starBtn(term)}</div>
     </li>`;
 }
 
@@ -279,6 +300,15 @@ function onClick(e, el, ctx) {
   }
   const tab = e.target.closest('[data-tab]');
   if (tab) { ui.tab = tab.dataset.tab; cards = null; ctx.rerender(); return; }
+  const gp = e.target.closest('[data-gpos]');
+  if (gp) {
+    ui.pos = gp.dataset.gpos;
+    ui.limit = PAGE;
+    const box = el.querySelector('.glo-pos');
+    if (box) box.outerHTML = posFilter(ctx.db);
+    drawResults(el.querySelector('#w-results'), ctx);
+    return;
+  }
   const scope = e.target.closest('[data-scope]');
   if (scope) { ui.scope = scope.dataset.scope; ui.limit = PAGE; ctx.rerender(); el.querySelector('#wq')?.focus(); return; }
   const dl = e.target.closest('[data-dlang]');
@@ -307,7 +337,7 @@ function onClick(e, el, ctx) {
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (!act) return;
   if (act === 'more') { ui.limit += PAGE; drawGlossary(el.querySelector('#w-results'), ctx); }
-  if (act === 'clear') { Object.assign(ui, { q: '', domain: 'all', level: 0, limit: PAGE }); ctx.rerender(); }
+  if (act === 'clear') { Object.assign(ui, { q: '', domain: 'all', level: 0, pos: '', limit: PAGE }); ctx.rerender(); }
   if (act === 'practise-results') startSession(ctx, { ids: glossaryList().map((x) => x.id) });
   if (act === 'practise-starred') startSession(ctx, { ids: getState().starred });
   if (act === 'save-all') {

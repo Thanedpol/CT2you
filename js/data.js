@@ -38,12 +38,13 @@ function haystack(t) {
   return `${raw} ${loose}`;
 }
 
-export function searchTerms({ q = '', domain = 'all', level = 0 } = {}) {
+export function searchTerms({ q = '', domain = 'all', level = 0, pos = '' } = {}) {
   const query = q.trim().toLowerCase();
   const loose = latinKey(q);
   return DB.terms.filter((t) => {
     if (domain !== 'all' && t.domain !== domain) return false;
     if (level && t.level !== level) return false;
+    if (pos && t.pos !== pos) return false;
     if (!query) return true;
     const h = DB.hay.get(t.id);
     return h.includes(query) || (loose.length > 1 && h.includes(loose));

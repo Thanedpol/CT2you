@@ -95,6 +95,22 @@ export async function lookup(lang, word) {
   return null;
 }
 
+/**
+ * A Japanese word written in kana that JMdict files under its kanji form (うれしい → 嬉しい).
+ * Returns the entry whose reading is that kana and the Thai of its word, or null.
+ */
+export async function lookupKana(kana) {
+  const hq = toHira(kana);
+  const heads = ((await getJson(`ja/k/${charFile(hq)}.json`))[hq] ?? []).slice(0, 3);
+  for (const head of heads) {
+    const list = await lookup('ja', head);
+    const entry = list?.find((e) => toHira(e.r || head) === hq);
+    // Wordnet links (Thai) sit on a word's first entry, so they belong to this reading only if it is first.
+    if (entry) return { head, entry, th: entry === list[0] ? thaiOf('ja', list, 2) : [] };
+  }
+  return null;
+}
+
 const LIMIT = 40;
 const byLength = (a, b) => a.length - b.length || a.localeCompare(b);
 
@@ -362,8 +378,16 @@ export function gist(lang, entry) {
 // whether there is a Thai translation, and the shape of the word (one English word or a phrase,
 // the number of Chinese characters).
 
-/** Parts of speech a dictionary can be filtered by: n noun, v verb, a adjective, r adverb. */
-export const POS = { en: ['n', 'v', 'a', 'r'], zh: [], ja: ['n', 'v', 'a'] };
+/**
+ * Parts of speech a dictionary can be filtered by: n noun, pron pronoun, v verb, a adjective, r adverb,
+ * prep preposition, conj conjunction, int interjection, det determiner, prt particle (Japanese).
+ * English function words come from data/dict-en-extra.json; CC-CEDICT has no parts of speech.
+ */
+export const POS = {
+  en: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det'],
+  zh: [],
+  ja: ['n', 'pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det'],
+};
 export const ZH_CHARS = [1, 2, 3, 4];   // 4 means four or more
 export const NO_FILTER = Object.freeze({ pos: '', thai: false, single: false, chars: 0 });
 
