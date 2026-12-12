@@ -72,7 +72,7 @@ function heroHTML(ctx) {
         <p class="lead">${esc(t('home.lead'))}</p>
         <div class="btn-row">${primary}</div>
         <dl class="hero-stats">
-          <div><dt>${esc(t('home.statTerms'))}</dt><dd class="num">${db.terms.length}</dd></div>
+          <div><dt>${esc(t('home.statTerms'))}</dt><dd class="num">${db.terms.length.toLocaleString()}</dd></div>
           <div><dt>${esc(t('home.statDomains'))}</dt><dd class="num">${db.domains.length}</dd></div>
           <div><dt>${esc(t('home.statLangs'))}</dt><dd class="num">${db.languages.length}</dd></div>
         </dl>

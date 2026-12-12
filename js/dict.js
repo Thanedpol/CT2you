@@ -470,6 +470,59 @@ export async function browseLetters(lang) {
   return [...new Set(b[lang].map((n) => n[0]).filter((c) => c >= 'a' && c <= 'z'))];
 }
 
+// ---------- part-of-speech index ----------
+// dict/pos/ (tools/build-dict-browse.mjs) lists, for every part of speech but nouns, the words that have it,
+// in A-Z order and cut into parts; browse.json "pos" gives each part's first key. A filtered list or deck
+// reads only those words instead of every shard: 19 English interjections are one small file.
+
+/** First keys of the index parts of a part of speech, or null when it has no index (nouns, Chinese). */
+async function posParts(lang, pos) {
+  if (!pos) return null;
+  const b = await loadBrowse();
+  return b.pos?.[lang]?.[pos] ?? null;
+}
+const rowKey = (lang, r) => (lang === 'en' ? latinKey(r[0]) : r[1]);
+const rowThai = (lang, r) => Boolean(lang === 'en' ? r[1] : r[2]);
+const posPart = async (lang, pos, i) => {
+  const rows = await getJson(`pos/${lang}-${pos}-${i}.json`);
+  return Array.isArray(rows) ? rows : [];
+};
+
+/** Does an index row pass the filter? Its part of speech already does; Thai and the word's shape are checked here. */
+const rowPasses = (lang, r, a) => (!a.thai || rowThai(lang, r)) && passes(lang, r[0], null, { ...a, pos: '', thai: false });
+
+/** browse() for a part of speech with an index: words come without entries (the page looks them up). */
+function indexCursor(lang, pos, firsts, from) {
+  let pi = 0;
+  firsts.forEach((k, i) => { if (cmp(k, from) <= 0) pi = i; });
+  let rows = [];
+  let ri = 0;
+  let first = true;
+  return {
+    done: false,
+    async next(n, a) {
+      const out = [];
+      while (out.length < n) {
+        if (ri >= rows.length) {
+          if (pi >= firsts.length) { this.done = true; break; }
+          rows = await posPart(lang, pos, pi);
+          pi += 1;
+          ri = 0;
+          if (first) {
+            while (ri < rows.length && cmp(rowKey(lang, rows[ri]), from) < 0) ri += 1;
+            first = false;
+          }
+          continue;
+        }
+        const r = rows[ri++];
+        if (rowPasses(lang, r, a)) out.push({ word: r[0], entry: null });
+      }
+      if (pi >= firsts.length && ri >= rows.length) this.done = true;
+      return out;
+    },
+  };
+}
+
 /**
  * A cursor over every word of a dictionary in alphabetical order, starting at the first word whose
  * key is at or after start ("h", "hap"). next(n, filter) gives up to n more words that pass the filter.
@@ -482,6 +535,7 @@ export async function browse(lang, start = 'a') {
   let queue = null;
   const seen = new Set();
   let first = true;
+  let byPos = null;   // { pos, cursor } when a part-of-speech filter has an index
 
   async function fill() {
     while ((!queue || !queue.length) && si < names.length) {
@@ -499,6 +553,13 @@ export async function browse(lang, start = 'a') {
     /** Up to n more words ({ word, entry }) passing filter f; scans at most `budget` words per call. */
     async next(n, f = NO_FILTER, budget = 1500) {
       const a = activeFilter(lang, f);
+      const firsts = await posParts(lang, a.pos);
+      if (firsts) {
+        if (byPos?.pos !== a.pos) byPos = { pos: a.pos, cursor: indexCursor(lang, a.pos, firsts, from) };
+        const got = await byPos.cursor.next(n, a);
+        this.done = byPos.cursor.done;
+        return got;
+      }
       const out = [];
       let scanned = 0;
       while (out.length < n && scanned < budget) {
@@ -530,6 +591,25 @@ export async function randomWords(lang, n, f = NO_FILTER) {
   const shape = { ...a, pos: '', thai: false };
   const out = [];
   const seen = new Set();
+  const firsts = await posParts(lang, a.pos);
+  if (firsts) {
+    // A part of speech with an index: random rows of random parts, then their entries.
+    for (let round = 0; out.length < n && round < 6; round++) {
+      const rows = await posPart(lang, a.pos, Math.floor(Math.random() * firsts.length));
+      const pool = rows.filter((r) => !seen.has(r[0]) && rowPasses(lang, r, a));
+      const picks = [];
+      while (picks.length < (n - out.length) * 2 && pool.length) {
+        const r = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+        seen.add(r[0]);
+        picks.push(r[0]);
+      }
+      const entries = await Promise.all(picks.map((w) => lookup(lang, w)));
+      picks.forEach((word, i) => {
+        if (out.length < n && entries[i] && passes(lang, word, entries[i], a)) out.push({ word, entry: entries[i] });
+      });
+    }
+    return out;
+  }
   // Rounds of a few random shards at once; a few candidates per shard keep the set spread across the alphabet.
   for (let round = 0; out.length < n && round < 12; round++) {
     const shards = await Promise.all(Array.from({ length: 6 }, () => shardWords(lang, names[Math.floor(Math.random() * names.length)])));

@@ -99,8 +99,8 @@ function renderFind(box, ctx) {
         <label>
           <span class="sr">${esc(t('glo.domains'))}</span>
           <select id="wdomain" class="input">
-            <option value="all">${esc(t('glo.all'))} (${db.terms.length})</option>
-            ${groupedDomains().map((g) => `<optgroup label="${esc(label(g.label) || t('glo.domains'))}">${g.domains.map((d) => `<option value="${esc(d.id)}" ${ui.domain === d.id ? 'selected' : ''}>${esc(label(d.label))} (${(db.byDomain[d.id] ?? []).length})</option>`).join('')}</optgroup>`).join('')}
+            <option value="all">${esc(t('glo.all'))} (${db.terms.length.toLocaleString()})</option>
+            ${groupedDomains().map((g) => `<optgroup label="${esc(label(g.label) || t('glo.domains'))}">${g.domains.map((d) => `<option value="${esc(d.id)}" ${ui.domain === d.id ? 'selected' : ''}>${esc(label(d.label))} (${(db.byDomain[d.id] ?? []).length.toLocaleString()})</option>`).join('')}</optgroup>`).join('')}
           </select>
         </label>
         <label>
