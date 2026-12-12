@@ -7,9 +7,10 @@ import { esc, shuffle, LANG_ATTR } from '../util.js';
 import { t, label } from '../i18n.js';
 import { searchTerms, groupedDomains, domainById, LANG_CODES } from '../data.js';
 import { ICON, termBlock, meaningText, speakBtn, starBtn, domainTag, langLabel, toast } from '../components.js';
-import { getState, toggleSaved, isSaved, gradeSaved, starMany } from '../store.js';
+import { getState, toggleSaved, isSaved, starMany } from '../store.js';
 import { search as dictSearch, lookup, gist, thaiOf, readingOf } from '../dict.js';
 import { startSession } from './practice.js';
+import { createDeck, renderDeck, deckClick } from '../flashcards.js';
 
 const DICT_LANGS = ['en', 'zh', 'ja'];
 const PAGE = 40;
@@ -37,7 +38,7 @@ export function render(el, ctx) {
   el.innerHTML = `
     <header class="view-head">
       <h1>${esc(t('glo.title'))}</h1>
-      <p class="lead">${esc(t('glo.lead', { n: ctx.db.terms.length, d: ctx.db.domains.length }))}</p>
+      <p class="lead">${esc(t('glo.lead', { n: ctx.db.terms.length.toLocaleString(), d: ctx.db.domains.length }))}</p>
     </header>
     <div class="seg words-tabs" role="group" aria-label="${esc(t('glo.title'))}">
       <button type="button" data-tab="find" aria-pressed="${ui.tab === 'find'}">${ICON.search}<span>${esc(t('words.find'))}</span></button>
@@ -46,7 +47,7 @@ export function render(el, ctx) {
     <div id="w-body"></div>`;
   const body = el.querySelector('#w-body');
   if (ui.tab === 'find') renderFind(body, ctx);
-  else if (cards) renderCards(body, ctx);
+  else if (cards) renderDeck(cards, body);
   else renderMine(body, ctx);
 
   el.onclick = (e) => onClick(e, el, ctx);
@@ -263,55 +264,19 @@ function startCards() {
   const s = getState();
   // Words answered wrong most often come first, then the rest at random.
   const order = shuffle(s.saved).sort((a, b) => (a.right / (a.seen || 1)) - (b.right / (b.seen || 1)));
-  cards = { list: order.slice(0, 20), i: 0, flipped: false, knew: 0 };
-}
-
-function renderCards(box) {
-  const c = cards;
-  if (c.i >= c.list.length) {
-    box.innerHTML = `
-      <div class="talk-done">
-        <h2>${esc(t('words.cardsDone'))}</h2>
-        <p>${esc(t('words.cardsScore', { right: c.knew, n: c.list.length }))}</p>
-        <div class="btn-row">
-          <button type="button" class="btn btn-primary" data-act="cards" data-autofocus>${esc(t('talk.again'))}</button>
-          <button type="button" class="btn" data-act="cards-stop">${esc(t('words.backToList'))}</button>
-        </div>
-      </div>`;
-    return;
-  }
-  const x = c.list[c.i];
-  box.innerHTML = `
-    <div class="flash">
-      <p class="flash-count">${esc(t('words.cardOf', { i: c.i + 1, n: c.list.length }))}</p>
-      <div class="flash-card">
-        <p class="flash-word" lang="${LANG_ATTR[x.lang]}">${esc(x.word)}</p>
-        <button type="button" class="icon-btn" data-speak-text="${esc(x.word)}" data-lang="${x.lang}" aria-label="${esc(t('a11y.listen', { word: x.word }))}">${ICON.speaker}</button>
-        ${c.flipped ? `<div class="flash-back" id="flash-back">${esc(x.gist)}</div>` : ''}
-      </div>
-      <div class="btn-row flash-actions">
-        ${c.flipped ? `
-          <button type="button" class="btn" data-act="card-again">${esc(t('words.notYet'))}</button>
-          <button type="button" class="btn btn-primary" data-act="card-knew" data-autofocus>${esc(t('words.knew'))}</button>
-          <a class="btn btn-ghost" href="#dict/${x.lang}/${encodeURIComponent(x.word)}">${esc(t('words.openDict'))}</a>` : `
-          <button type="button" class="btn btn-primary" data-act="card-flip" data-autofocus>${esc(t('card.reveal'))}</button>`}
-        <button type="button" class="btn btn-ghost" data-act="cards-stop">${esc(t('words.backToList'))}</button>
-      </div>
-    </div>`;
-  // Fill in a fuller meaning from the dictionary when the card is turned.
-  if (c.flipped) {
-    lookup(x.lang, x.word).then((entry) => {
-      const back = box.querySelector('#flash-back');
-      if (!back || !entry) return;
-      const thai = thaiOf(x.lang, entry);
-      back.innerHTML = `${thai.length ? `<p class="flash-th" lang="th">${esc(thai.join(', '))}</p>` : ''}<p lang="en">${esc(gist(x.lang, entry))}</p>`;
-    }).catch(() => {});
-  }
+  cards = createDeck(order.slice(0, 20));
 }
 
 // ---------- events ----------
 
 function onClick(e, el, ctx) {
+  if (cards && ui.tab === 'mine') {
+    const r = deckClick(cards, e);
+    if (r === 'stop') { cards = null; ctx.rerender(); return; }
+    if (r === 'again') { startCards(); ctx.rerender(); return; }
+    if (r === 'redraw') { ctx.rerender(); return; }
+    if (r) return;
+  }
   const tab = e.target.closest('[data-tab]');
   if (tab) { ui.tab = tab.dataset.tab; cards = null; ctx.rerender(); return; }
   const scope = e.target.closest('[data-scope]');
@@ -354,17 +319,6 @@ function onClick(e, el, ctx) {
     ctx.rerender();
   }
   if (act === 'cards') { startCards(); ctx.rerender(); }
-  if (act === 'cards-stop') { cards = null; ctx.rerender(); }
-  if (act === 'card-flip') { cards.flipped = true; ctx.rerender(); }
-  if (act === 'card-knew' || act === 'card-again') {
-    const x = cards.list[cards.i];
-    const knew = act === 'card-knew';
-    gradeSaved(x.lang, x.word, knew);
-    if (knew) cards.knew += 1;
-    cards.i += 1;
-    cards.flipped = false;
-    ctx.rerender();
-  }
 }
 
 function updateMineCount(el) {

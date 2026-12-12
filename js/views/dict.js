@@ -2,16 +2,25 @@
 // then open a word to see meanings, examples, synonyms, antonyms and translations.
 // Routes: #dict (search) and #dict/<lang>/<word> (detail).
 
-import { esc, LANG_ATTR, decodeParam } from '../util.js';
+import { esc, LANG_ATTR, decodeParam, scrollBehavior, shuffle } from '../util.js';
 import { t } from '../i18n.js';
 import { db } from '../data.js';
 import { ICON } from '../components.js';
 import { isOffline } from '../offline.js';
 import { renderZh, pinyinLine } from '../pron.js';
-import { loadMeta, lookup, search, gist, scriptOf, readingOf, thaiOf } from '../dict.js';
+import { loadMeta, lookup, search, scriptOf, readingOf, passes, isFiltering, browse, browseLetters, NO_FILTER } from '../dict.js';
+import { filterControls, filterClick, filterChange } from '../dict-filters.js';
+import { createDeck, renderDeck, deckClick, shortGist } from '../flashcards.js';
 
 const LANGS = ['en', 'zh', 'ja'];
-const state = { lang: 'en', q: '' };
+const state = { lang: 'en', q: '', f: { ...NO_FILTER }, start: { en: 'a', zh: 'a', ja: 'a' } };
+const DECK_SIZE = 20;
+const BROWSE_STEP = 30;
+let br = null;           // the A–Z list being shown: { my, lang, cursor, n, loading }
+let browseToken = 0;
+let observer = null;
+let deck = null;         // flashcards over words taken from the A–Z list
+let deckWords = [];
 let token = 0;          // drops results of a search the user has already typed past
 let debounce = 0;
 
@@ -29,6 +38,9 @@ function routeParams() {
 export function onLeave() {
   clearTimeout(debounce);
   token++;
+  browseToken++;
+  observer?.disconnect();
+  deck = null;
 }
 
 export function render(el) {
@@ -40,6 +52,7 @@ export function render(el) {
 // ---------- search ----------
 
 function renderSearch(el) {
+  if (deck) { renderPractice(el); return; }
   el.innerHTML = `
     <header class="view-head">
       <h1>${esc(t('dict.title'))}</h1>
@@ -55,7 +68,28 @@ function renderSearch(el) {
         <input id="dq" class="input" type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t(`dict.ph.${state.lang}`))}" value="${esc(state.q)}">
       </label>
     </div>
-    <div id="d-results" aria-live="polite"></div>`;
+    <div id="d-filters">${filterControls(state.lang, state.f)}</div>
+    <div id="d-results" aria-live="polite"></div>
+    <section class="dict-browse" aria-labelledby="db-title">
+      <div class="dict-browse-head">
+        <div>
+          <h2 id="db-title" class="results-title">${esc(t('dict.browse'))}</h2>
+          <p class="results-sub" id="db-sub">${esc(t(`dict.browseBy.${state.lang}`))}</p>
+        </div>
+        <div class="dict-letters" id="db-letters" role="group" aria-label="${esc(t('dict.startAt'))}"></div>
+      </div>
+      <div class="dict-browse-body">
+        <ol class="dict-list plain" id="db-list" tabindex="0" aria-label="${esc(t('dict.listLabel'))}"></ol>
+        <div class="dict-scroll">
+          <button type="button" class="icon-btn" data-scroll="up" aria-label="${esc(t('dict.scrollUp'))}">${ICON.up}</button>
+          <button type="button" class="icon-btn" data-scroll="down" aria-label="${esc(t('dict.scrollDown'))}">${ICON.down}</button>
+        </div>
+      </div>
+      <div class="dict-browse-foot">
+        <p class="muted small" id="db-status" aria-live="polite">${esc(t('dict.listLoading'))}</p>
+        <button type="button" class="btn btn-green" data-act="browse-practise" disabled>${esc(t('dict.practiseList', { n: DECK_SIZE }))}</button>
+      </div>
+    </section>`;
 
   const input = el.querySelector('#dq');
   const results = el.querySelector('#d-results');
@@ -72,12 +106,15 @@ function renderSearch(el) {
       // A copy without the dictionary files: point to the main site instead of a search that cannot work.
       lead?.remove();
       el.querySelector('.dict-bar')?.remove();
+      el.querySelector('#d-filters')?.remove();
+      el.querySelector('.dict-browse')?.remove();
       if (box) box.innerHTML = offsite();
     }
   });
 
-  const run = () => runSearch(results);
-  run();
+  const run = () => { runSearch(results); restartBrowseIfTyped(el); };
+  runSearch(results);
+  startBrowse(el);
 
   el.oninput = (e) => {
     if (e.target.id !== 'dq') return;
@@ -85,28 +122,81 @@ function renderSearch(el) {
     clearTimeout(debounce);
     debounce = setTimeout(run, 180);
   };
+  el.onchange = (e) => {
+    if (filterChange(e, state.f)) filtersChanged(el);
+  };
   el.onclick = (e) => {
     const b = e.target.closest('[data-dlang]');
     if (b) {
       state.lang = b.dataset.dlang;
       el.querySelectorAll('[data-dlang]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       input.placeholder = t(`dict.ph.${state.lang}`);
+      el.querySelector('#db-sub').textContent = t(`dict.browseBy.${state.lang}`);
+      el.querySelector('#d-filters').innerHTML = filterControls(state.lang, state.f);
       input.focus();
-      run();
+      runSearch(results);
+      startBrowse(el);
       return;
     }
+    if (filterClick(e, state.f)) { filtersChanged(el); return; }
     const s = e.target.closest('[data-try]');
     if (s) {
       state.q = s.dataset.try;
       input.value = state.q;
       run();
+      return;
+    }
+    const letter = e.target.closest('[data-letter]');
+    if (letter) {
+      state.start[state.lang] = letter.dataset.letter;
+      startBrowse(el, { focusList: true });
+      return;
+    }
+    const sc = e.target.closest('[data-scroll]');
+    if (sc) {
+      // Quick repeated presses add up: each one moves on from where the last one was heading.
+      const list = el.querySelector('#db-list');
+      const now = performance.now();
+      const base = now - (list.dataset.at ?? 0) < 500 ? Number(list.dataset.to) : list.scrollTop;
+      const max = list.scrollHeight - list.clientHeight;
+      const to = Math.max(0, Math.min(max, base + (sc.dataset.scroll === 'up' ? -1 : 1) * list.clientHeight * 0.8));
+      Object.assign(list.dataset, { at: now, to });
+      list.scrollTo({ top: to, behavior: scrollBehavior() });
+      return;
+    }
+    if (e.target.closest('[data-act="browse-practise"]')) {
+      const words = visibleWords(el).slice(0, DECK_SIZE);
+      if (!words.length) return;
+      deckWords = words;
+      deck = createDeck(words.map((word) => ({ lang: state.lang, word })), { stopLabel: t('dict.practiseDone') });
+      renderSearch(el);
     }
   };
+}
+
+function filtersChanged(el) {
+  el.querySelector('#d-filters').innerHTML = filterControls(state.lang, state.f);
+  runSearch(el.querySelector('#d-results'));
+  startBrowse(el);
 }
 
 const fmt = (n) => Number(n || 0).toLocaleString();
 
 const SAMPLES = { en: ['happy', 'decide', 'brave', 'ancient'], zh: ['学习', 'kuaile', '朋友', '安全'], ja: ['勉強', 'たのしい', 'kirei', '友達'] };
+
+function hitRow(h) {
+  return `
+    <li>
+      <a class="dict-hit" href="${wordHref(h.lang, h.word)}">
+        <span class="hw" lang="${LANG_ATTR[h.lang]}">${esc(h.word)}</span>
+        ${h.reading && h.reading !== h.word ? `<span class="reading">${esc(h.reading)}</span>` : ''}
+        ${h.via && h.via !== h.word ? `<span class="via">${esc(t('dict.via'))} <span lang="${LANG_ATTR[h.viaLang] ?? 'th'}">${esc(h.via)}</span></span>` : ''}
+        <span class="gist">${esc(h.gist ?? '')}</span>
+      </a>
+    </li>`;
+}
+
+const describe = (lang, word, entry) => ({ word, lang, gist: entry ? shortGist(lang, entry) : '', reading: readingOf(lang, entry) });
 
 async function runSearch(box) {
   const my = ++token;
@@ -123,32 +213,160 @@ async function runSearch(box) {
   box.innerHTML = `<p class="loading">${esc(t('dict.searching'))}</p>`;
   try {
     const hits = await search(state.lang, q);
-    const withGist = await Promise.all(hits.map(async (h) => {
+    const all = await Promise.all(hits.map(async (h) => {
       const entry = await lookup(h.lang, h.word);
-      // Thai meanings first when the dictionary has them, then the English definition.
-      const thai = thaiOf(h.lang, entry, 3).join(', ');
-      return { ...h, gist: thai ? `${thai} · ${gist(h.lang, entry)}` : gist(h.lang, entry), reading: readingOf(h.lang, entry) };
+      return { ...h, ...describe(h.lang, h.word, entry), entry };
     }));
     if (my !== token) return;
-    if (!withGist.length) {
+    const shown = all.filter((h) => passes(h.lang, h.word, h.entry, state.f));
+    if (!all.length) {
       box.innerHTML = `<div class="empty"><h2>${esc(t('dict.empty', { q }))}</h2><p>${esc(t(scriptOf(q) === 'latin' && state.lang !== 'en' ? 'dict.emptyLatin' : 'dict.emptyHint'))}</p></div>`;
       return;
     }
+    if (!shown.length) {
+      box.innerHTML = `<div class="empty"><h2>${esc(t('dict.emptyFiltered'))}</h2><p>${esc(t('dict.hidden', { n: all.length }))}</p><button type="button" class="btn" data-fclear>${esc(t('dict.fClear'))}</button></div>`;
+      return;
+    }
+    const hidden = all.length - shown.length;
     box.innerHTML = `
-      <ul class="dict-hits plain">
-        ${withGist.map((h) => `
-          <li>
-            <a class="dict-hit" href="${wordHref(h.lang, h.word)}">
-              <span class="hw" lang="${LANG_ATTR[h.lang]}">${esc(h.word)}</span>
-              ${h.reading && h.reading !== h.word ? `<span class="reading">${esc(h.reading)}</span>` : ''}
-              ${h.via && h.via !== h.word ? `<span class="via">${esc(t('dict.via'))} <span lang="${LANG_ATTR[h.viaLang] ?? 'th'}">${esc(h.via)}</span></span>` : ''}
-              <span class="gist">${esc(h.gist)}</span>
-            </a>
-          </li>`).join('')}
-      </ul>`;
+      ${hidden ? `<p class="muted small dict-hidden">${esc(t('dict.hidden', { n: hidden }))}</p>` : ''}
+      <ul class="dict-hits plain">${shown.map(hitRow).join('')}</ul>`;
   } catch {
     if (my === token) box.innerHTML = failed();
   }
+}
+
+// ---------- every word, A to Z ----------
+
+/** Where the list starts: an English word being typed, else the chosen letter. */
+function browseStart() {
+  const q = state.q.trim().toLowerCase();
+  if (state.lang === 'en' && q && scriptOf(q) === 'latin') {
+    const k = q.replace(/[^a-z]/g, '');
+    if (k) return { from: k, typed: true };
+  }
+  return { from: state.start[state.lang], typed: false };
+}
+
+let lastTypedStart = '';
+function restartBrowseIfTyped(el) {
+  const s = browseStart();
+  const key = s.typed ? s.from : '';
+  if (key !== lastTypedStart) startBrowse(el);
+}
+
+async function startBrowse(el, { focusList = false } = {}) {
+  const my = ++browseToken;
+  observer?.disconnect();
+  const list = el.querySelector('#db-list');
+  const status = el.querySelector('#db-status');
+  if (!list) return;
+  const lang = state.lang;
+  const start = browseStart();
+  lastTypedStart = start.typed ? start.from : '';
+  list.innerHTML = '';
+  list.scrollTop = 0;
+  status.textContent = t('dict.listLoading');
+  el.querySelector('[data-act="browse-practise"]').disabled = true;
+  try {
+    const letters = await browseLetters(lang);
+    if (my !== browseToken) return;
+    el.querySelector('#db-letters').innerHTML = letters.map((c) =>
+      `<button type="button" class="chip chip-letter" data-letter="${c}" aria-pressed="${!start.typed && start.from === c}">${c.toUpperCase()}</button>`).join('');
+    const cursor = await browse(lang, start.from);
+    if (my !== browseToken) return;
+    br = { my, lang, cursor, n: 0, loading: false };
+    list.innerHTML = `<li class="dict-sentinel" aria-hidden="true"></li>`;
+    observer = new IntersectionObserver((entries) => {
+      if (entries.some((x) => x.isIntersecting)) loadMore(el, my);
+    }, { root: list, rootMargin: '0px 0px 240px 0px' });
+    observer.observe(list.querySelector('.dict-sentinel'));
+    list.onscroll = () => updateScrollButtons(el);
+    await loadMore(el, my);
+    if (focusList && my === browseToken) list.focus();
+  } catch {
+    if (my !== browseToken) return;
+    list.innerHTML = '';
+    status.textContent = isOffline() ? t('dict.offline') : t('dict.loadError');
+  }
+}
+
+async function loadMore(el, my) {
+  if (!br || br.my !== my || br.loading || br.cursor.done) return;
+  br.loading = true;
+  const list = el.querySelector('#db-list');
+  const status = el.querySelector('#db-status');
+  let got = [];
+  try {
+    got = await br.cursor.next(BROWSE_STEP, state.f);
+  } catch {
+    br.loading = false;
+    if (my === browseToken) status.textContent = isOffline() ? t('dict.offline') : t('dict.loadError');
+    return;
+  }
+  if (my !== browseToken || !list) return;
+  br.loading = false;
+  const lang = br.lang;
+  const sentinel = list.querySelector('.dict-sentinel');
+  const html = got.map((x) => hitRow(describe(lang, x.word, x.entry)).replace('<li>', `<li data-word="${esc(x.word)}">`)).join('');
+  sentinel.insertAdjacentHTML('beforebegin', html);
+  br.n += got.length;
+  // Chinese and Japanese words listed without a filter that needs the entry get their meaning afterwards.
+  for (const x of got) {
+    if (x.entry) continue;
+    lookup(lang, x.word).then((entry) => {
+      if (my !== browseToken || !entry) return;
+      const row = list.querySelector(`[data-word="${CSS.escape(x.word)}"]`);
+      if (row) row.outerHTML = hitRow(describe(lang, x.word, entry)).replace('<li>', `<li data-word="${esc(x.word)}">`);
+    }).catch(() => {});
+  }
+  if (!br.n && br.cursor.done) {
+    status.textContent = t(isFiltering(lang, state.f) ? 'dict.emptyFiltered' : 'dict.listNone');
+  } else {
+    status.textContent = t(br.cursor.done ? 'dict.listEnd' : 'dict.listN', { n: fmt(br.n) });
+  }
+  el.querySelector('[data-act="browse-practise"]').disabled = !br.n;
+  updateScrollButtons(el);
+  // Keep loading until the box can scroll (a strict filter may give only a few words per step).
+  if (!br.cursor.done && list.scrollHeight <= list.clientHeight + 40) loadMore(el, my);
+}
+
+function updateScrollButtons(el) {
+  const list = el.querySelector('#db-list');
+  if (!list) return;
+  const atTop = list.scrollTop <= 1;
+  const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+  el.querySelector('[data-scroll="up"]').disabled = atTop;
+  el.querySelector('[data-scroll="down"]').disabled = atEnd && (!br || br.cursor.done);
+}
+
+/** Words in the list from the first one in view, for a practice set. */
+function visibleWords(el) {
+  const list = el.querySelector('#db-list');
+  const rows = [...list.querySelectorAll('[data-word]')];
+  const top = list.getBoundingClientRect().top;
+  const first = rows.findIndex((r) => r.getBoundingClientRect().bottom > top + 4);
+  return rows.slice(Math.max(0, first)).map((r) => r.dataset.word);
+}
+
+// ---------- practise words from the list ----------
+
+function renderPractice(el) {
+  el.innerHTML = `
+    <header class="view-head">
+      <h1>${esc(t('dict.practiseTitle'))}</h1>
+      <p class="lead">${esc(t(`dict.lang.${deck.list[0]?.lang ?? state.lang}`))}</p>
+    </header>
+    <div id="d-deck"></div>`;
+  renderDeck(deck, el.querySelector('#d-deck'));
+  el.oninput = null;
+  el.onchange = null;
+  el.onclick = (e) => {
+    const r = deckClick(deck, e);
+    if (r === 'stop') { deck = null; renderSearch(el); return; }
+    if (r === 'again') { deck = createDeck(shuffle(deckWords).map((word) => ({ lang: state.lang, word })), { stopLabel: t('dict.practiseDone') }); }
+    if (r === 'again' || r === 'redraw') renderPractice(el);
+  };
 }
 
 /** Why a search or word could not load: no connection, a broken load, or a copy without the dictionary. */

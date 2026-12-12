@@ -11,8 +11,17 @@ import {
 } from '../components.js';
 import * as grammar from './grammar.js';
 import * as patterns from './patterns.js';
+import { randomWords, NO_FILTER } from '../dict.js';
+import { filterControls, filterClick, filterChange } from '../dict-filters.js';
+import { createDeck, renderDeck, deckClick } from '../flashcards.js';
+import { isOffline } from '../offline.js';
 
 const ALL_KINDS = ['card', 'choice', 'type', 'speak'];
+const DICT_LANGS = ['en', 'zh', 'ja'];
+const DICT_SET = 20;
+// Random words from the big dictionary, practised as flashcards (no Thai dictionary, so en/zh/ja only).
+const dictUi = { lang: null, f: { ...NO_FILTER, thai: true }, loading: false };
+let dictDeck = null;
 
 let session = null;
 let ctxRef = null;
@@ -53,6 +62,7 @@ export function onLeave() {
   if (finished()) session = null;
   grammar.onLeave();
   patterns.onLeave();
+  dictDeck = null;
 }
 
 /** True while a practice set is on screen, so the app doesn't redraw it under the learner. */
@@ -79,7 +89,8 @@ export function render(el, ctx) {
   ctxRef = ctx;
   if (onGrammar()) { grammar.render(el, ctx, practiceTabs()); return; }
   if (onPatterns()) { patterns.render(el, ctx, practiceTabs()); return; }
-  if (!session) renderIdle(el, ctx);
+  if (dictDeck) renderDictDeck(el);
+  else if (!session) renderIdle(el, ctx);
   else if (finished()) renderSummary(el, ctx);
   else renderItem(el, ctx);
 }
@@ -278,6 +289,7 @@ function renderIdle(el, ctx) {
         }).join('')}</ul>
       </section>
       <div class="stack">
+        ${dictPanel(j)}
         <section class="panel">
           <h2>${esc(t('practice.byDomain'))}</h2>
           <div class="chips">${db.domains.map((d) => `<button type="button" class="chip" data-domain="${esc(d.id)}">${esc(label(d.label))} <span class="count">${atLevel(db.byDomain[d.id] ?? []).length}</span></button>`).join('')}</div>
@@ -296,10 +308,90 @@ function renderIdle(el, ctx) {
     if (e.target.closest('[data-start]')) startSession(ctx);
     const d = e.target.closest('[data-domain]');
     if (d) startSession(ctx, { domain: d.dataset.domain });
+    onDictPanelClick(e, el);
   };
   el.onchange = (e) => {
+    if (filterChange(e, dictUi.f)) { drawDictFilters(el); return; }
     if (e.target.id === 'opt-autoplay') setOption('autoplay', e.target.checked);
     if (e.target.id === 'opt-hidepron') setOption('hidePron', e.target.checked);
+  };
+}
+
+// ----- Dictionary words -----
+
+const dictLang = (j) => dictUi.lang ?? (DICT_LANGS.includes(j.target) ? j.target : 'en');
+
+function dictPanel(j) {
+  const lang = dictLang(j);
+  return `
+    <section class="panel dict-practice" aria-labelledby="dp-title">
+      <h2 id="dp-title">${esc(t('practice.dictTitle'))}</h2>
+      <p class="muted">${esc(t('practice.dictLead'))}</p>
+      <div class="seg seg-sm" role="group" aria-label="${esc(t('practice.dictLang'))}">
+        ${DICT_LANGS.map((l) => `<button type="button" data-dictlang="${l}" aria-pressed="${l === lang}">${esc(langLabel(l))}</button>`).join('')}
+      </div>
+      <div id="dp-filters">${filterControls(lang, dictUi.f)}</div>
+      <button type="button" class="btn btn-green" data-dict-start ${dictUi.loading ? 'disabled' : ''}>${esc(dictUi.loading ? t('practice.dictLoading') : t('practice.dictStart', { n: DICT_SET }))}</button>
+    </section>`;
+}
+
+function drawDictFilters(el) {
+  const box = el.querySelector('#dp-filters');
+  if (box) box.innerHTML = filterControls(dictLang(ctxRef.journey), dictUi.f);
+}
+
+function onDictPanelClick(e, el) {
+  const l = e.target.closest('[data-dictlang]');
+  if (l) {
+    dictUi.lang = l.dataset.dictlang;
+    el.querySelectorAll('[data-dictlang]').forEach((b) => b.setAttribute('aria-pressed', String(b === l)));
+    drawDictFilters(el);
+    return;
+  }
+  if (e.target.closest('.dict-practice') && filterClick(e, dictUi.f)) { drawDictFilters(el); return; }
+  if (e.target.closest('[data-dict-start]')) startDictDeck(el);
+}
+
+async function startDictDeck(el) {
+  if (dictUi.loading) return;
+  const lang = dictLang(ctxRef.journey);
+  const btn = el.querySelector('[data-dict-start]');
+  dictUi.loading = true;
+  if (btn) { btn.disabled = true; btn.textContent = t('practice.dictLoading'); }
+  try {
+    const words = await randomWords(lang, DICT_SET, dictUi.f);
+    if (!words.length) { toast(t('practice.dictNone')); return; }
+    dictDeck = createDeck(words.map((x) => ({ lang, word: x.word })), { stopLabel: t('practice.dictBack') });
+    dictDeck.lang = lang;
+  } catch {
+    // The full site and a local copy have the dictionary files; other copies of the app may not.
+    const hasFiles = location.hostname.endsWith('github.io') || ['localhost', '127.0.0.1'].includes(location.hostname);
+    toast(isOffline() ? t('dict.offline') : hasFiles ? t('dict.loadError') : t('dict.offsite'));
+  } finally {
+    dictUi.loading = false;
+    if (location.hash === '#practice') rerender();
+  }
+}
+
+function renderDictDeck(el) {
+  el.innerHTML = `
+    ${practiceTabs()}
+    <header class="view-head">
+      <h1>${esc(t('practice.dictTitle'))}</h1>
+      <p class="lead">${esc(langLabel(dictDeck.lang))}</p>
+    </header>
+    <div id="dp-deck"></div>`;
+  renderDeck(dictDeck, el.querySelector('#dp-deck'));
+  el.onchange = null;
+  el.onclick = (e) => {
+    const r = deckClick(dictDeck, e);
+    if (r === 'stop') { dictDeck = null; rerender(); return; }
+    if (r === 'again') {
+      el.querySelector('#dp-deck').innerHTML = `<p class="loading">${esc(t('practice.dictLoading'))}</p>`;
+      startDictDeck(el);
+      return;
+    }
+    if (r === 'redraw') renderDictDeck(el);
   };
 }
 

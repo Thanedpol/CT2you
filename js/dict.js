@@ -356,3 +356,173 @@ export function gist(lang, entry) {
   if (lang === 'zh') return entry.d.slice(0, 3).join('; ');
   return entry[0]?.d[0]?.g.slice(0, 3).join('; ') ?? '';
 }
+
+// ---------- filters ----------
+// Filters work on what every entry carries: part of speech (English and Japanese; CC-CEDICT has none),
+// whether there is a Thai translation, and the shape of the word (one English word or a phrase,
+// the number of Chinese characters).
+
+/** Parts of speech a dictionary can be filtered by: n noun, v verb, a adjective, r adverb. */
+export const POS = { en: ['n', 'v', 'a', 'r'], zh: [], ja: ['n', 'v', 'a'] };
+export const ZH_CHARS = [1, 2, 3, 4];   // 4 means four or more
+export const NO_FILTER = Object.freeze({ pos: '', thai: false, single: false, chars: 0 });
+
+function posOf(lang, entry) {
+  if (lang === 'en') return new Set(entry.s.map((s) => (s.p === 's' ? 'a' : s.p)));
+  if (lang === 'ja') return new Set(entry.flatMap((e) => (e.d ?? []).map((d) => d.p)));
+  return new Set();
+}
+
+/** Filters that only apply to some dictionaries are ignored for the others. */
+export function activeFilter(lang, f) {
+  return {
+    pos: POS[lang].includes(f.pos) ? f.pos : '',
+    thai: Boolean(f.thai),
+    single: lang === 'en' && Boolean(f.single),
+    chars: lang === 'zh' && ZH_CHARS.includes(f.chars) ? f.chars : 0,
+  };
+}
+
+export const isFiltering = (lang, f) => {
+  const a = activeFilter(lang, f);
+  return Boolean(a.pos || a.thai || a.single || a.chars);
+};
+/** True when the filter needs the word's entry, not just the word. */
+const needsEntry = (a) => Boolean(a.pos || a.thai);
+
+/** Does a word pass the filter? entry may be omitted when the filter only looks at the word. */
+export function passes(lang, word, entry, f) {
+  const a = activeFilter(lang, f);
+  if (a.single && /\s/.test(word)) return false;
+  if (a.chars) {
+    const n = [...word].length;
+    if (a.chars === 4 ? n < 4 : n !== a.chars) return false;
+  }
+  if (!needsEntry(a)) return true;
+  if (!entry) return false;
+  // English keeps Thai per sense: "verbs with a Thai meaning" needs a verb sense that has one.
+  if (lang === 'en' && a.pos && a.thai) return entry.s.some((s) => (s.p === 's' ? 'a' : s.p) === a.pos && s.th?.length);
+  if (a.pos && !posOf(lang, entry).has(a.pos)) return false;
+  if (a.thai && !thaiOf(lang, entry, 1).length) return false;
+  return true;
+}
+
+// ---------- browse every word ----------
+// dict/browse.json (tools/build-dict-browse.mjs) lists each dictionary's shards in alphabetical order.
+// English shards hold the entries themselves; Chinese and Japanese are listed through their pinyin and
+// romaji indexes, so their entries come from the character shards.
+
+let browseIndex = null;
+async function loadBrowse() {
+  if (!browseIndex) {
+    const b = await getJson('browse.json');
+    if (!b.en) throw new Error('No browse index');
+    browseIndex = b;
+  }
+  return browseIndex;
+}
+
+/** Sound-index key of a Chinese or Japanese entry's main reading. */
+const mainKey = (lang, entry) => (lang === 'zh' ? pinyinKey(entry.py?.[0] ?? '') : romajiKey(entry[0]?.ro ?? ''));
+
+const shardPath = (lang, name) => (lang === 'en' ? `en/${name}.json` : lang === 'zh' ? `zh/p/${name}.json` : `ja/r/${name}.json`);
+const sortKey = (lang, w) => (lang === 'en' ? latinKey(w) : w);
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Words of one shard in order, with their entries for English. */
+async function shardWords(lang, name) {
+  const file = await getJson(shardPath(lang, name));
+  if (lang === 'en') {
+    return Object.keys(file)
+      .sort((a, b) => cmp(latinKey(a), latinKey(b)) || a.localeCompare(b))
+      .map((word) => ({ word, key: latinKey(word), entry: file[word] }));
+  }
+  return Object.keys(file).sort(cmp).flatMap((key) => file[key].map((word) => ({ word, key })));
+}
+
+/** First letters a browse can start from, in order. */
+export async function browseLetters(lang) {
+  const b = await loadBrowse();
+  return [...new Set(b[lang].map((n) => n[0]).filter((c) => c >= 'a' && c <= 'z'))];
+}
+
+/**
+ * A cursor over every word of a dictionary in alphabetical order, starting at the first word whose
+ * key is at or after start ("h", "hap"). next(n, filter) gives up to n more words that pass the filter.
+ */
+export async function browse(lang, start = 'a') {
+  const b = await loadBrowse();
+  const names = b[lang];
+  const from = start.toLowerCase();
+  let si = Math.max(0, names.findIndex((n, i) => cmp(n.replace(/-$/, ''), from.slice(0, n.replace(/-$/, '').length)) >= 0 || i === names.length - 1));
+  let queue = null;
+  const seen = new Set();
+  let first = true;
+
+  async function fill() {
+    while ((!queue || !queue.length) && si < names.length) {
+      queue = await shardWords(lang, names[si]);
+      si += 1;
+      if (first) {
+        queue = queue.filter((x) => cmp(x.key, from) >= 0 || x.key.startsWith(from));
+        first = false;
+      }
+    }
+  }
+
+  return {
+    done: false,
+    /** Up to n more words ({ word, entry }) passing filter f; scans at most `budget` words per call. */
+    async next(n, f = NO_FILTER, budget = 1500) {
+      const a = activeFilter(lang, f);
+      const out = [];
+      let scanned = 0;
+      while (out.length < n && scanned < budget) {
+        await fill();
+        if (!queue || !queue.length) { this.done = true; break; }
+        const batch = queue.splice(0, Math.min(queue.length, 40)).filter((x) => !seen.has(x.word) && seen.add(x.word));
+        scanned += batch.length;
+        let shaped = batch.filter((x) => passes(lang, x.word, null, { ...a, pos: '', thai: false }));
+        if (lang !== 'en') {
+          // The sound indexes list a word under every reading (家 under ie and ka). List it once,
+          // under its main reading, so the order matches the reading shown next to it.
+          const entries = await Promise.all(shaped.map((x) => lookup(lang, x.word)));
+          shaped.forEach((x, i) => { x.entry = entries[i]; });
+          shaped = shaped.filter((x) => x.entry && mainKey(lang, x.entry) === x.key);
+        }
+        for (const x of shaped) if (passes(lang, x.word, x.entry, a)) out.push({ word: x.word, entry: x.entry ?? null });
+      }
+      if (!this.done && si >= names.length && (!queue || !queue.length)) this.done = true;
+      return out.slice(0, n);
+    },
+  };
+}
+
+/** Random words from the whole dictionary that pass the filter, for a practice set. */
+export async function randomWords(lang, n, f = NO_FILTER) {
+  const b = await loadBrowse();
+  const names = b[lang];
+  const a = activeFilter(lang, f);
+  const shape = { ...a, pos: '', thai: false };
+  const out = [];
+  const seen = new Set();
+  // Rounds of a few random shards at once; a few candidates per shard keep the set spread across the alphabet.
+  for (let round = 0; out.length < n && round < 12; round++) {
+    const shards = await Promise.all(Array.from({ length: 6 }, () => shardWords(lang, names[Math.floor(Math.random() * names.length)])));
+    const picks = [];
+    for (const words of shards) {
+      const pool = words.filter((x) => !seen.has(x.word) && passes(lang, x.word, null, shape));
+      for (let k = 0; k < 4 && pool.length; k++) {
+        const x = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+        seen.add(x.word);
+        picks.push(x);
+      }
+    }
+    const entries = await Promise.all(picks.map((x) => x.entry ?? lookup(lang, x.word)));
+    picks.forEach((x, i) => {
+      const entry = entries[i];
+      if (out.length < n && entry && passes(lang, x.word, entry, a)) out.push({ word: x.word, entry });
+    });
+  }
+  return out;
+}

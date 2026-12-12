@@ -33,6 +33,8 @@ js/
   store.js            state + localStorage  ← จุดเปลี่ยนไปใช้ backend (read/write)
   srs.js              spaced repetition (Leitner 7 กล่อง), แผน 4 สัปดาห์, สร้างชุดฝึก  — pure functions
   data.js             โหลด data/terms.json, index, ค้นหา, โหลด data/dialogues.json ตอนเปิดหน้าบทสนทนา  ← จุดเปลี่ยนไปใช้ API (DATA_URL)
+  dict-filters.js     ตัวกรองพจนานุกรม (ชนิดคำ คำแปลไทย คำเดียว จำนวนตัวอักษรจีน) ใช้ทั้งหน้าพจนานุกรมและหน้าฝึก
+  flashcards.js       การ์ดทบทวนคำจากพจนานุกรม ใช้ใน คำของฉัน รายการ A–Z ของพจนานุกรม และการสุ่มคำในหน้าฝึก
   dict.js             โหลดพจนานุกรมใหญ่ใน dict/ ทีละไฟล์ (shard) ตามตัวอักษรที่ค้น
   pron.js             พินอินสีตามวรรณยุกต์, ฟุริงานะ, ตรวจคำตอบ, เทียบเสียงพูด
   speech.js           เสียงอ่าน (browser voice → Claude tts) และ dictation
@@ -60,6 +62,7 @@ tools/
   validate-grammar.mjs / merge-grammar.mjs  ตรวจและรวมบทเรียนไวยากรณ์
   validate-patterns.mjs / merge-patterns.mjs  ตรวจและรวมแบบประโยค (ตรวจประโยคที่ใส่คำแล้วทุกคำ ทุกภาษา)
   build-dict.py       แปลงข้อมูลเปิดเป็น dict/
+  build-dict-browse.mjs  เขียน dict/browse.json รายชื่อไฟล์ย่อยของพจนานุกรมเรียงตามตัวอักษร ใช้ไล่ดูทุกคำและสุ่มคำมาฝึก (รันหลัง build-dict.py)
   build-thai-index.mjs  สร้างดัชนีค้นด้วยความหมายไทย (dict/th/) ใหม่จาก dict/en/ ไม่ต้องใช้ไฟล์ต้นทาง
   build-sw.mjs        เขียนรายการไฟล์ที่ sw.js เก็บไว้ใช้ออฟไลน์ และตั้งเวอร์ชันจาก hash ของไฟล์ (รันก่อน deploy ทุกครั้ง)
 ```
@@ -133,6 +136,10 @@ node tools/validate-terms.mjs
 ```powershell
 python -I tools/build-dict.py <โฟลเดอร์ไฟล์ต้นทาง>
 ```
+
+แล้วรัน `node tools/build-dict-browse.mjs` ต่อ เพื่อให้รายการ "ไล่ดูทุกคำ" ตรงกับไฟล์ใหม่
+
+รายการไล่ดูทุกคำเรียงอังกฤษตามตัวสะกด จีนตามพินอิน ญี่ปุ่นตามโรมาจิ คำจีนและญี่ปุ่นที่อ่านได้หลายแบบจะขึ้นครั้งเดียวตามคำอ่านหลัก
 
 กติกาการแบ่งไฟล์ (bucket) อยู่ทั้งใน `build-dict.py` และ `js/dict.js` แก้ต้องแก้คู่กัน
 

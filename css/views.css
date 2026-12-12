@@ -237,7 +237,42 @@
 .tr div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 8px; }
 .tr dt { color: var(--muted); }
 .tr dd { margin: 0; }
+/* Filters (also on the practice page's dictionary panel) */
+.dict-filters { display: grid; gap: 10px; margin-bottom: 18px; }
+.dict-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dict-filter-name { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); min-width: 7.5rem; }
+.dict-filter .chip { min-height: 34px; }
+.dict-filter-checks { gap: 6px 18px; }
+.dict-hidden { margin-bottom: 8px; }
+/* Every word, A to Z: a fixed-height box that scrolls, with up and down buttons beside it */
+.dict-browse { margin-top: 32px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 16px 16px 12px; display: grid; gap: 12px; }
+.dict-browse-head { display: grid; gap: 10px; }
+.dict-letters { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip-letter { min-width: 34px; min-height: 32px; justify-content: center; padding: 0 8px; font-family: var(--f-latin); }
+.dict-browse-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.dict-list { height: clamp(320px, 58vh, 560px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); padding: 0 10px; }
+.dict-list:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.dict-list .dict-hit { padding: 10px 4px; }
+.dict-list li:last-of-type .dict-hit { border-bottom: 0; }
+.dict-sentinel { height: 1px; }
+.dict-scroll { display: grid; align-content: space-between; gap: 8px; }
+.dict-scroll .icon-btn:disabled { opacity: .35; cursor: default; border-color: var(--line); color: var(--muted); }
+.dict-browse-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.dict-practice .seg { justify-self: start; }
+.dict-practice .dict-filters { margin-bottom: 0; }
+.dict-practice .dict-filter-name { min-width: 0; width: 100%; }
+.dict-practice .btn-green { justify-self: start; }
+.flash-tools { display: flex; gap: 8px; }
+.flash-read { color: var(--blue); }
 @media (max-width: 600px) {
+  .dict-filter-name { width: 100%; }
+  .dict-browse { padding: 12px 10px 10px; }
+  /* One row of letters that scrolls sideways, and the up/down buttons in a row under the list */
+  .dict-letters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .chip-letter { flex: 0 0 auto; }
+  .dict-browse-body { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .dict-scroll { display: flex; justify-content: flex-end; }
+  .dict-list { padding: 0 6px; height: clamp(300px, 55vh, 480px); }
   .dict-bar { grid-template-columns: minmax(0, 1fr); }
   .dict-hit { grid-template-columns: minmax(0, 1fr); }
   .dict-hit .gist { grid-column: 1; grid-row: auto; }
