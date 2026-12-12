@@ -91,8 +91,21 @@ export async function lookup(lang, word) {
     return file[word] ?? file[word.toLowerCase()] ?? null;
   }
   if (lang === 'zh') return (await getJson(`zh/c/${charFile(word)}.json`))[word] ?? null;
-  if (lang === 'ja') return (await getJson(`ja/c/${charFile(word)}.json`))[word] ?? null;
+  if (lang === 'ja') {
+    const [words, names] = await Promise.all([getJson(`ja/c/${charFile(word)}.json`), getJson(`ja/nc/${charFile(word)}.json`)]);
+    const list = [...(words[word] ?? []), ...(names[word] ?? []).map(nameEntry)];
+    return list.length ? list : null;
+  }
   return null;
+}
+
+/**
+ * JMnedict names are stored as rows [reading, romaji, types, gloss?] (tools/build-dict.py); this gives
+ * them the shape of a JMdict entry, after the word's own entries. The gloss is left out of the file
+ * when it only spells the romaji again, so it is rebuilt from the romaji.
+ */
+function nameEntry([r, ro, types, gloss]) {
+  return { r, ro, d: [{ g: [gloss ?? ro.charAt(0).toUpperCase() + ro.slice(1)], p: 'name', nt: types.split(' ') }] };
 }
 
 /**
@@ -320,15 +333,22 @@ async function searchDict(lang, q, gen) {
     const key = romajiKey(q);
     const bySound = async () => {
       if (!key) return [];
-      const file = await getJson(`ja/r/${bucket(key, m.ja.split)}.json`);
-      const words = Object.keys(file).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => file[k]);
-      return [...new Set(words)].slice(0, LIMIT).map((word) => ({ word, lang: 'ja' }));
+      // Words first, then names (they have their own romaji index, ja/n).
+      const [file, names] = await Promise.all([
+        getJson(`ja/r/${bucket(key, m.ja.split)}.json`),
+        m.ja.nsplit ? getJson(`ja/n/${bucket(key, m.ja.nsplit)}.json`) : {},
+      ]);
+      const heads = (f) => Object.keys(f).filter((k) => k.startsWith(key)).sort(byLength).flatMap((k) => f[k]);
+      return [...new Set([...heads(file), ...heads(names)])].slice(0, LIMIT).map((word) => ({ word, lang: 'ja' }));
     };
     const [sound, meaning] = await Promise.all([bySound(), byMeaning('ja', q, m, gen)]);
     return meaning.exact ? merge(meaning.hits, sound) : merge(sound, meaning.hits);
   }
-  const heads = await getJson(`ja/c/${charFile(q)}.json`);
-  const direct = Object.keys(heads).filter((w) => w.startsWith(q)).sort(byLength);
+  const [heads, names] = await Promise.all([getJson(`ja/c/${charFile(q)}.json`), getJson(`ja/nc/${charFile(q)}.json`)]);
+  const direct = [
+    ...Object.keys(heads).filter((w) => w.startsWith(q)).sort(byLength),
+    ...Object.keys(names).filter((w) => w.startsWith(q) && !(w in heads)).sort(byLength),
+  ];
   let byReading = [];
   if (script === 'kana') {
     const hq = toHira(q);
@@ -386,7 +406,7 @@ export function gist(lang, entry) {
 export const POS = {
   en: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det'],
   zh: [],
-  ja: ['n', 'pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det'],
+  ja: ['n', 'pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'],
 };
 export const ZH_CHARS = [1, 2, 3, 4];   // 4 means four or more
 export const NO_FILTER = Object.freeze({ pos: '', thai: false, single: false, chars: 0 });

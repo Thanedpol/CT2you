@@ -6,7 +6,7 @@
 import { esc, shuffle, LANG_ATTR } from '../util.js';
 import { t, label } from '../i18n.js';
 import { searchTerms, groupedDomains, domainById, LANG_CODES } from '../data.js';
-import { ICON, termBlock, meaningText, speakBtn, starBtn, domainTag, langLabel, toast } from '../components.js';
+import { ICON, termBlock, meaningText, speakBtn, starBtn, domainTag, langLabel, toast, dictSources } from '../components.js';
 import { getState, toggleSaved, isSaved, starMany } from '../store.js';
 import { search as dictSearch, lookup, gist, thaiOf, readingOf } from '../dict.js';
 import { startSession } from './practice.js';
@@ -165,7 +165,8 @@ async function drawResults(box, ctx) {
             </a>
             ${saveBtn(h.lang, h.word, h.th ? `${h.th} · ${h.gist}` : h.gist)}
           </li>`).join('')}
-      </ul>` : `<div class="empty"><h2>${esc(t('dict.empty', { q }))}</h2><p>${esc(t('dict.emptyHint'))}</p></div>`;
+      </ul>
+      ${dictSources()}` : `<div class="empty"><h2>${esc(t('dict.empty', { q }))}</h2><p>${esc(t('dict.emptyHint'))}</p></div>`;
   } catch {
     if (my === token) box.innerHTML = `<div class="empty"><h2>${esc(t('dict.offsite'))}</h2><p>${esc(t('words.dictMissing'))}</p></div>`;
   }

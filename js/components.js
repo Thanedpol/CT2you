@@ -28,6 +28,10 @@ export const ICON = {
 
 export const langLabel = (code) => label(langById(code)?.label);
 
+/** The source line under every list of dictionary words: the licences (EDRDG, CC BY-SA) ask for it on each screen. */
+export const dictSources = () =>
+  `<p class="source dict-sources">${esc(t('dict.sources'))} <a href="#credits">${esc(t('dict.sourcesLink'))}</a></p>`;
+
 // ----- Buttons -----
 export function speakBtn(term, lang, { big = false } = {}) {
   const word = term[lang].text;

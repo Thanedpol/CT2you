@@ -5,7 +5,7 @@
 import { esc, LANG_ATTR, decodeParam, scrollBehavior, shuffle } from '../util.js';
 import { t } from '../i18n.js';
 import { db } from '../data.js';
-import { ICON } from '../components.js';
+import { ICON, dictSources } from '../components.js';
 import { isOffline } from '../offline.js';
 import { renderZh, pinyinLine } from '../pron.js';
 import { loadMeta, lookup, lookupKana, search, scriptOf, readingOf, thaiOf, passes, isFiltering, browse, browseLetters, NO_FILTER } from '../dict.js';
@@ -89,14 +89,15 @@ function renderSearch(el) {
         <p class="muted small" id="db-status" aria-live="polite">${esc(t('dict.listLoading'))}</p>
         <button type="button" class="btn btn-green" data-act="browse-practise" disabled>${esc(t('dict.practiseList', { n: DECK_SIZE }))}</button>
       </div>
-    </section>`;
+    </section>
+    ${dictSources()}`;
 
   const input = el.querySelector('#dq');
   const results = el.querySelector('#d-results');
 
   loadMeta().then((m) => {
     const lead = el.querySelector('#d-lead');
-    if (lead) lead.textContent = t('dict.lead', { en: fmt(m.en.count), zh: fmt(m.zh.count), ja: fmt(m.ja.heads) });
+    if (lead) lead.textContent = t('dict.lead', { en: fmt(m.en.count), zh: fmt(m.zh.count), ja: fmt(m.ja.heads), names: fmt(m.ja.names ?? 0) });
   }).catch(() => {
     const lead = el.querySelector('#d-lead');
     const box = el.querySelector('#d-results');
@@ -536,7 +537,7 @@ function detailEn(word, e) {
             </li>`).join('')}
         </ol>
       </section>`).join('')}
-    ${credit('en', e)}`;
+    ${credit('en', e, word)}`;
 }
 
 function detailZh(word, e) {
@@ -558,7 +559,7 @@ function detailZh(word, e) {
       <ol class="senses">${e.d.map((d) => `<li><p class="def" lang="en">${esc(d)}</p></li>`).join('')}</ol>
       ${translations({ th: e.th, en: e.en }, { enLinks: true })}
     </section>
-    ${credit('zh')}`;
+    ${credit('zh', e, word)}`;
 }
 
 function detailJa(word, list) {
@@ -579,12 +580,19 @@ function detailJa(word, list) {
       <section class="sense-group">
         <h2>${list.length > 1 ? `${esc(t('dict.reading'))} ${esc(e.r || word)}` : esc(t('dict.meaning'))}${list.length > 1 ? ` <span class="pos-en" lang="ja-Latn">${esc(e.ro)}</span>` : ''}</h2>
         <ol class="senses">
-          ${e.d.map((s) => `<li><p class="def">${s.p ? `<span class="tag">${esc(t(`pos.${s.p}`))}</span> ` : ''}<span lang="en">${esc(s.g.join('; '))}</span></p></li>`).join('')}
+          ${e.d.map((s) => `<li><p class="def">${senseTags(s)}<span lang="en">${esc(s.g.join('; '))}</span></p></li>`).join('')}
         </ol>
         ${(e.x ?? []).map((x) => `<p class="dict-ex" lang="ja">${esc(x)}</p>`).join('')}
         ${i === 0 ? translations({ th: e.th, en: e.en }, { enLinks: true }) : ''}
       </section>`).join('')}
-    ${credit('ja')}`;
+    ${credit('ja', list, word)}`;
+}
+
+/** The part-of-speech tag of a Japanese sense; a name shows its kinds instead (surname, place). */
+function senseTags(s) {
+  if (!s.p) return '';
+  const tags = s.p === 'name' ? s.nt.map((k) => t(`name.${k}`)) : [t(`pos.${s.p}`)];
+  return tags.map((x) => `<span class="tag">${esc(x)}</span> `).join('');
 }
 
 /** Synonyms and antonyms at the top, so the contrast is visible at a glance. */
@@ -600,7 +608,24 @@ function summary(lang, syn, ant) {
 // Parts of speech WordNet lacks; their senses come from data/dict-en-extra.json, written for this site.
 const OWN_POS = ['pron', 'prep', 'conj', 'int', 'det'];
 
-function credit(lang, entry) {
+const WIKT_SECTION = { en: 'English', zh: 'Chinese', ja: 'Japanese' };
+
+/**
+ * The sources of this word only. Entries added from Wiktionary carry w: 1; CC BY-SA asks for a link
+ * back to the page they come from.
+ */
+function credit(lang, entry, word) {
+  const list = lang === 'ja' ? entry ?? [] : [entry ?? {}];
   const own = lang === 'en' && entry?.s.some((s) => OWN_POS.includes(s.p));
-  return `<p class="source">${own ? `${esc(t('dict.credit.own'))} ` : ''}${esc(t(`dict.credit.${lang}`))}</p>`;
+  const main = list.some((e) => !e.w && !(lang === 'ja' && e.d[0]?.p === 'name'));
+  const names = lang === 'ja' && list.some((e) => e.d[0]?.p === 'name');
+  const wikt = list.some((e) => e.w);
+  const url = `https://en.wiktionary.org/wiki/${encodeURIComponent(word)}#${WIKT_SECTION[lang]}`;
+  const parts = [
+    own && esc(t('dict.credit.own')),
+    main && esc(t(`dict.credit.${lang}`)),
+    names && esc(t('dict.credit.jaNames')),
+    wikt && `${esc(t('dict.credit.wikt'))} <a href="${url}" target="_blank" rel="noopener">${esc(t('dict.credit.wiktLink'))}</a>`,
+  ].filter(Boolean);
+  return `<p class="source">${parts.join(' ')}</p>`;
 }

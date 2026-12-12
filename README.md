@@ -45,6 +45,11 @@ CT2You ทำมาเพื่อปิดช่องว่างนี้ ค
 | คำอ่านอังกฤษ | CMU Pronouncing Dictionary | BSD-2-Clause |
 | ภาษาจีน | CC-CEDICT | CC BY-SA 4.0 |
 | ภาษาญี่ปุ่น | JMdict (EDRDG) | CC BY-SA 4.0 |
+| ชื่อเฉพาะญี่ปุ่น | JMnedict (EDRDG) | CC BY-SA 4.0 |
+| คำที่แหล่งอื่นไม่มี | Wiktionary ผ่าน kaikki.org | CC BY-SA 4.0 |
+
+ข้อมูลพจนานุกรมใน `dict/` เผยแพร่ต่อด้วย CC BY-SA 4.0 ตามเงื่อนไขของต้นทาง ดูรายละเอียดและข้อความลิขสิทธิ์ฉบับเต็มที่ [dict/README.md](dict/README.md) และหน้า "ที่มาของข้อมูล" บนเว็บ
+JMdict และ JMnedict อัปเดตเป็นไฟล์ล่าสุดทุกเดือนตามที่ EDRDG กำหนด
 
 ## ความเป็นส่วนตัว
 

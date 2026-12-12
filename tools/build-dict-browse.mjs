@@ -20,7 +20,7 @@ const SOURCES = { en: 'dict/en', zh: 'dict/zh/p', ja: 'dict/ja/r' };
 const keyOf = (file) => file.replace(/\.json$/, '').replace(/-$/, '');
 
 const PART = 3000;
-const POS = { en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det'], ja: ['pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det'] };
+const POS = { en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det'], ja: ['pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'] };
 
 // Keys mirrored from js/dict.js (latinKey, romajiKey).
 const latinKey = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').replace(/[^a-z]/g, '_');
@@ -53,6 +53,12 @@ function posIndex() {
       const key = romajiKey(list[0]?.ro ?? '');
       for (const p of pos) if (p in rows.ja) rows.ja[p].push([word, key, th]);
     }
+  }
+  // JMnedict names (rows [reading, romaji, types, gloss?]), listed once per written form.
+  // Proper names from Wiktionary are already listed above; a written form is listed once.
+  const named = new Set(rows.ja.name.map((r) => r[0]));
+  for (const file of readDir('dict/ja/nc')) {
+    for (const [word, list] of Object.entries(file)) if (!named.has(word)) rows.ja.name.push([word, romajiKey(list[0][1]), 0]);
   }
   const dir = path.join(root, 'dict/pos');
   fs.rmSync(dir, { recursive: true, force: true });

@@ -13,6 +13,9 @@ they come from data/dict-en-extra.json (hand-written, checked) and are put befor
   cmudict.dict                                 CMU Pronouncing Dictionary
   cedict.txt.gz                                CC-CEDICT
   JMdict_e.gz                                  JMdict (English glosses)
+  JMnedict.xml.gz                              JMnedict (Japanese names), optional
+  wikt-ja.jsonl.gz  wikt-zh.jsonl.gz           Wiktionary, Japanese and Chinese, from kaikki.org, optional
+                                               (kaikki.org-dictionary-Japanese.jsonl, saved gzipped)
 
 Output (all JSON, UTF-8, compact):
   dict/meta.json                 counts, bucket lists, credits
@@ -22,7 +25,10 @@ Output (all JSON, UTF-8, compact):
   dict/zh/p/<key>.json           { pinyinKey: [simplified] }
   dict/ja/c/<n>.json             { headword: [entry] }   n = first char code % 256
   dict/ja/r/<key>.json           { romajiKey: [headword] }
-  dict/ja/k/<n>.json             { hiraganaReading: [headword] }  n = first char code % 256
+  dict/ja/k/<n>.json             { hiraganaReading: [headword] }  n = first char code % 256; words, then names
+  dict/ja/nc/<n>.json            { headword: [[reading, romaji, types, gloss?]] }  JMnedict names
+  dict/ja/n/<key>.json           { romajiKey: [headword] }   names only (ja/r is words only: the A-Z list)
+Wiktionary adds only words the other sources lack; such entries carry "w": 1 (credit and link).
 The bucket rules are mirrored in js/dict.js; change both together.
 """
 
@@ -594,7 +600,9 @@ def write_zh(entries):
 # ---------- build: Japanese ----------
 
 def build_ja(synsets, jpn, tha, order):
+    """JMdict words; also returns every written form and reading it has, so Wiktionary adds only new words."""
     entries = defaultdict(list)
+    known = set()
     parser = ET.iterparse(gzip.open(SRC / 'JMdict_e.gz'), events=('end',))
     for _, el in parser:
         if el.tag != 'entry':
@@ -604,6 +612,7 @@ def build_ja(synsets, jpn, tha, order):
         if not rebs:
             el.clear()
             continue
+        known.update(kebs, rebs)
         head = kebs[0] if kebs else rebs[0]
         reading = rebs[0]
         senses, ants = [], []
@@ -651,7 +660,188 @@ def build_ja(synsets, jpn, tha, order):
         put(e, 'th', uniq(th, MAX_TR))
         put(e, 'en', uniq(en, 5))
         put(e, 'x', uniq((x for x in ex if head in x), 2))
-    return entries
+    return entries, known
+
+
+# ---------- Wiktionary (kaikki.org extraction, one JSON object per line) ----------
+
+# Senses that only point to another word (plural of, alternative spelling of, romanization of).
+WIKT_POINTER_TAGS = {'form-of', 'alt-of', 'romanization', 'no-gloss', 'misspelling'}
+MAX_WIKT_SENSES = 5
+
+
+def wikt_lines(name):
+    path = SRC / name
+    if not path.exists():
+        print(f'  {name} not found: no Wiktionary words')
+        return
+    with gzip.open(path, 'rt', encoding='utf-8') as f:
+        for line in f:
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
+
+
+def wikt_senses(d, skip=None):
+    """The glosses of an entry that define it, most specific level only, without pointer senses
+    (and without senses for which skip(tags) is true)."""
+    out = []
+    for s in d.get('senses', []):
+        tags = set(s.get('tags', []))
+        if 'form_of' in s or 'alt_of' in s or WIKT_POINTER_TAGS & tags or (skip and skip(tags)):
+            continue
+        gloss = ' '.join((s.get('glosses') or [''])[-1].split())
+        if gloss and gloss not in out:
+            out.append(gloss)
+            if len(out) >= MAX_WIKT_SENSES:
+                break
+    return out
+
+
+def wikt_words(d, field):
+    """Synonyms or antonyms listed on the entry and on its senses."""
+    lists = [d.get(field, [])] + [s.get(field, []) for s in d.get('senses', [])]
+    return [x['word'] for lst in lists for x in lst if x.get('word')]
+
+
+# ---------- Wiktionary: Chinese ----------
+
+WIKT_ZH_POS = {'noun', 'verb', 'adj', 'adv', 'pron', 'num', 'intj', 'conj', 'prep', 'particle', 'classifier',
+               'det', 'phrase', 'proverb', 'name', 'prefix', 'suffix', 'postp'}
+# Senses marked with one of these and not with Mandarin belong to another Chinese language.
+ZH_OTHER = {'Cantonese', 'Hokkien', 'Min-Nan', 'Hakka', 'Teochew', 'Wu', 'Min-Dong', 'Min-Bei', 'Gan', 'Xiang',
+            'Jin', 'Pinghua', 'Shanghai', 'Taishanese', 'Puxian-Min', 'Hainanese', 'Leizhou-Min', 'Dungan'}
+TONE_MARKS = dict.fromkeys(map(ord, '\u0304\u0301\u030c\u0300'))   # macron, acute, caron, grave
+HAN = re.compile(r'[\u3400-\u9fff\U00020000-\U0003134f]')   # CJK ideographs, extension A and B-G
+PINYIN_TEXT = re.compile(r"^[A-Za-z\u00c0-\u024f\u0300-\u036f' -]+$")
+
+
+def plain_pinyin(s):
+    """Pinyin without tone marks, one character per letter (ü stays ü)."""
+    return unicodedata.normalize('NFC', unicodedata.normalize('NFD', s.lower()).translate(TONE_MARKS))
+
+
+def split_pinyin(py, n, syllables):
+    """'wénzhāng' -> 'wén zhāng', only when it reads as exactly n known syllables; else ''."""
+    py = unicodedata.normalize('NFC', py)
+    plain = plain_pinyin(py)
+    if len(plain) != len(py):
+        return ''
+    def walk(i, parts):
+        if i == len(plain):
+            return parts if len(parts) == n else None
+        if len(parts) >= n:
+            return None
+        if plain[i] in " '-":
+            return walk(i + 1, parts)
+        for j in range(min(len(plain), i + 6), i, -1):
+            if plain[i:j] in syllables:
+                found = walk(j, parts + [(i, j)])
+                if found:
+                    return found
+        return None
+
+    cuts = walk(0, [])
+    return ' '.join(py[i:j] for i, j in cuts) if cuts else ''
+
+
+def zh_pinyin(d):
+    for snd in d.get('sounds', []):
+        tags = set(snd.get('tags', []))
+        if 'Mandarin' in tags and 'Pinyin' in tags and snd.get('zh_pron'):
+            py = snd['zh_pron'].split(',')[0].strip()
+            return py if PINYIN_TEXT.match(py) else ''
+    return ''
+
+
+def zh_simplified(d):
+    for f in d.get('forms', []):
+        tags = f.get('tags', [])
+        if 'Simplified-Chinese' in tags and 'Second-Round-Simplified-Chinese' not in tags:
+            return f['form']
+    return d['word']
+
+
+def add_wikt_zh(entries):
+    """Chinese words from Wiktionary that CC-CEDICT does not have, by their simplified form.
+    Mandarin only: a word needs a Mandarin pinyin, and senses of other Chinese languages are left out."""
+    syllables = {plain_pinyin(x) for e in entries.values() for py in e['py'] for x in py.split()}
+    added = set()
+    other = lambda tags: bool(tags & ZH_OTHER) and 'Mandarin' not in tags
+    for d in wikt_lines('wikt-zh.jsonl.gz'):
+        if d.get('lang_code') != 'zh' or d.get('pos') not in WIKT_ZH_POS:
+            continue
+        simp = zh_simplified(d)
+        if not simp or (simp in entries and simp not in added) or not HAN.search(simp):
+            continue
+        py, glosses = zh_pinyin(d), wikt_senses(d, other)
+        if not py or not glosses:
+            continue
+        py = split_pinyin(py, len(HAN.findall(simp)), syllables) or py
+        e = entries.setdefault(simp, {'py': [], 'd': [], 'w': 1})
+        added.add(simp)
+        if py not in e['py']:
+            e['py'].append(py)
+        e['d'] = uniq(e['d'] + glosses, 8)
+    return len(added)
+
+
+# ---------- Wiktionary: Japanese ----------
+
+WIKT_JA_POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r', 'pron': 'pron', 'num': 'num', 'intj': 'int',
+               'particle': 'prt', 'conj': 'conj', 'counter': 'ctr', 'prefix': 'pre', 'suffix': 'suf',
+               'phrase': 'exp', 'proverb': 'exp', 'adnominal': 'det', 'name': 'name'}
+KANA_ONLY = re.compile(r'^[\u3041-\u309f\u30a0-\u30ff]+$')
+
+
+def ruby_reading(form, ruby):
+    """Reading of a written form from its furigana pairs: 女神 + [[女, じょ], [神, しん]] = じょしん."""
+    out, i = '', 0
+    for base, kana in ruby:
+        j = form.find(base, i)
+        if j < 0:
+            return ''
+        out += form[i:j] + kana
+        i = j + len(base)
+    out += form[i:]
+    return out if KANA_ONLY.match(out) else ''
+
+
+def ja_reading(d):
+    for s in d.get('sounds', []):
+        if KANA_ONLY.match(s.get('other', '')):
+            return s['other']
+    for f in d.get('forms', []):
+        if 'canonical' in f.get('tags', []) and f.get('ruby'):
+            return ruby_reading(f['form'], f['ruby'])
+    return d['word'] if KANA_ONLY.match(d['word']) else ''
+
+
+def add_wikt_ja(entries, known):
+    """Japanese words from Wiktionary that JMdict does not have, under any written form or reading.
+    One entry per reading, its senses in Wiktionary's order; w marks the source (credit and link)."""
+    added = {}
+    for d in wikt_lines('wikt-ja.jsonl.gz'):
+        head, p = d.get('word', ''), WIKT_JA_POS.get(d.get('pos'))
+        if d.get('lang_code') != 'ja' or not p or not head or head in known:
+            continue
+        glosses, reading = wikt_senses(d), ja_reading(d)
+        if not glosses or not reading:
+            continue
+        senses = [{'g': [g]} for g in glosses]
+        senses[0]['p'] = p
+        if p == 'name':
+            senses[0]['nt'] = ['other']
+        e = added.get((head, reading))
+        if e is None:
+            e = added[(head, reading)] = {'r': reading if reading != head else '',
+                                          'ro': hepburn(kana_to_romaji(reading), p == 'v'), 'd': [], 'w': 1}
+            entries[head].append(e)
+        e['d'] = (e['d'] + senses)[:MAX_WIKT_SENSES + 2]
+        put(e, 'syn', uniq(e.get('syn', []) + wikt_words(d, 'synonyms'), MAX_SYN, skip={head}))
+        put(e, 'ant', uniq(e.get('ant', []) + wikt_words(d, 'antonyms'), MAX_ANT, skip={head}))
+    return len(added)
 
 
 # JMdict part-of-speech names, most specific first. Whole words only: "adverb" must not catch
@@ -670,10 +860,64 @@ def short_pos(text):
     return ''
 
 
-def write_ja(entries):
-    files = defaultdict(dict)
-    ridx = defaultdict(set)
-    kidx = defaultdict(lambda: defaultdict(set))
+# JMnedict name types (the DTD entity texts) to short codes; js/i18n.js has a label for each ("name.place").
+NAME_TYPES = {
+    'family or surname': 'surname', 'place name': 'place', 'unclassified name': 'unclass',
+    'female given name or forename': 'fem', 'given name or forename, gender not specified': 'given',
+    'full name of a particular person': 'person', 'male given name or forename': 'masc',
+    'railway station': 'station', 'organization name': 'org', 'company name': 'company',
+    'work of art, literature, music, etc. name': 'work', 'product name': 'product',
+}
+PLAIN_NAME = re.compile(r"^[A-Za-z\u00c0-\u017f' -]+$")   # a gloss that only spells the name
+MAX_NAMES = 12   # names kept per written form; JMnedict lists some forms with dozens of readings
+
+
+def build_names():
+    """JMnedict: Japanese personal, family and place names, keyed like JMdict (kanji form, else kana).
+    Each name is a row [reading, romaji, types, gloss]: reading is '' when the key is already kana,
+    types are NAME_TYPES codes joined by spaces, and the gloss is left out when it only spells the
+    romaji again (Tanaka for tanaka), which is three names in four."""
+    path = SRC / 'JMnedict.xml.gz'
+    names = defaultdict(list)
+    if not path.exists():
+        print('  JMnedict.xml.gz not found: no names')
+        return names
+    for _, el in ET.iterparse(gzip.open(path), events=('end',)):
+        if el.tag != 'entry':
+            continue
+        kebs = [k.findtext('keb') for k in el.findall('k_ele')]
+        rebs = [r.findtext('reb') for r in el.findall('r_ele')]
+        types, dets = [], []
+        for tr in el.findall('trans'):
+            types.extend(NAME_TYPES.get(x.text, 'other') for x in tr.findall('name_type') if x.text)
+            dets.extend(x.text for x in tr.findall('trans_det') if x.text)
+        el.clear()
+        if not rebs or not dets:
+            continue
+        head = kebs[0] if kebs else rebs[0]
+        if len(names[head]) >= MAX_NAMES:
+            continue
+        ro = hepburn(kana_to_romaji(rebs[0]))
+        gloss = '; '.join(uniq(dets, 3))
+        row = [rebs[0] if kebs else '', ro, ' '.join(uniq(types, 3))]
+        if not (PLAIN_NAME.match(gloss) and romaji_key(gloss) == romaji_key(ro)):
+            row.append(gloss)
+        names[head].append(row)
+    return names
+
+
+def ordered(heads):
+    """Index lists: shortest first, ties in code-point order, so every build writes the same files."""
+    return sorted(heads, key=lambda w: (len(w), w))
+
+
+def write_ja(entries, names):
+    """Words (ja/c) and names (ja/nc) are stored apart, by the code point of the written form.
+    The kana index (ja/k) holds both, words first. The romaji index of words (ja/r) is also
+    the A-Z list, so names have their own (ja/n)."""
+    files, nfiles = defaultdict(dict), defaultdict(dict)
+    ridx, nidx = defaultdict(set), defaultdict(set)
+    kidx = defaultdict(lambda: defaultdict(lambda: (set(), set())))
     for head, lst in entries.items():
         files[ord(head[0]) % 256][head] = lst
         for e in lst:
@@ -682,19 +926,34 @@ def write_ja(entries):
                 ridx[k].add(head)
             if e['r']:
                 kana = to_hira(e['r'])
-                kidx[ord(kana[0]) % 256][kana].add(head)
+                kidx[ord(kana[0]) % 256][kana][0].add(head)
+    for head, rows in names.items():
+        nfiles[ord(head[0]) % 256][head] = rows
+        for r in rows:
+            k = romaji_key(r[1])
+            if k:
+                nidx[k].add(head)
+            kana = to_hira(r[0] or head)
+            kidx[ord(kana[0]) % 256][kana][1].add(head)
     for n, obj in kidx.items():
-        dump(OUT / 'ja' / 'k' / f'{n}.json', {k: sorted(v, key=len)[:30] for k, v in obj.items()})
-    for n, obj in files.items():
-        dump(OUT / 'ja' / 'c' / f'{n}.json', obj)
-    bucket_of, split = prefix_buckets(set(ridx))
-    rfiles = defaultdict(dict)
-    for k, words in ridx.items():
-        rfiles[bucket_of[k]][k] = sorted(words, key=len)[:30]
-    for b, obj in rfiles.items():
-        dump(OUT / 'ja' / 'r' / bucket_file(b), obj)
-    return {'count': sum(map(len, entries.values())), 'heads': len(entries), 'split': split,
-            'files': len(files) + len(rfiles)}
+        dump(OUT / 'ja' / 'k' / f'{n}.json', {k: uniq(ordered(w) + ordered(nm - w), 30) for k, (w, nm) in obj.items()})
+    for folder, shards in (('c', files), ('nc', nfiles)):
+        for n, obj in shards.items():
+            dump(OUT / 'ja' / folder / f'{n}.json', obj)
+    out = {'count': sum(map(len, entries.values())), 'heads': len(entries),
+           'names': sum(map(len, names.values())), 'nameHeads': len(names)}
+    count = len(files) + len(nfiles)
+    for folder, idx, key in (('r', ridx, 'split'), ('n', nidx, 'nsplit')):
+        bucket_of, split = prefix_buckets(set(idx))
+        rfiles = defaultdict(dict)
+        for k, words in idx.items():
+            rfiles[bucket_of[k]][k] = ordered(words)[:30]
+        for b, obj in rfiles.items():
+            dump(OUT / 'ja' / folder / bucket_file(b), obj)
+        out[key] = split
+        count += len(rfiles)
+    out['files'] = count
+    return out
 
 
 # ---------- main ----------
@@ -706,8 +965,10 @@ def main():
     old = json.loads((OUT / 'meta.json').read_text(encoding='utf-8')) if only and (OUT / 'meta.json').exists() else {}
     parts = {}
     if only is None:
-        if OUT.exists():
-            shutil.rmtree(OUT)
+        # Remove the built data only: dict/README.md and dict/LICENSES/ (licence notices) stay.
+        for d in ('en', 'th', 'zh', 'ja'):
+            if (OUT / d).exists():
+                shutil.rmtree(OUT / d)
     else:
         # Rebuilding some dictionaries: remove only their folders, keep the others and their meta.
         for name in only:
@@ -730,10 +991,19 @@ def main():
         parts['th'] = write_th_index(synsets, order, tha)
     if want('zh'):
         print('building Chinese')
-        parts['zh'] = write_zh(build_zh(synsets, cmn, tha, order))
+        zh_entries = build_zh(synsets, cmn, tha, order)
+        print('adding Chinese words from Wiktionary')
+        wikt_zh = add_wikt_zh(zh_entries)
+        parts['zh'] = write_zh(zh_entries)
+        parts['zh']['wikt'] = wikt_zh
     if want('ja'):
         print('building Japanese')
-        parts['ja'] = write_ja(build_ja(synsets, jpn, tha, order))
+        words, known = build_ja(synsets, jpn, tha, order)
+        print('adding Japanese words from Wiktionary')
+        wikt_ja = add_wikt_ja(words, known)
+        print('adding Japanese names')
+        parts['ja'] = write_ja(words, build_names())
+        parts['ja']['wikt'] = wikt_ja
     for name in ('en', 'th', 'zh', 'ja'):
         if name not in parts:
             parts[name] = old[name]
@@ -748,6 +1018,7 @@ def main():
             {'name': 'CMU Pronouncing Dictionary', 'url': 'https://github.com/cmusphinx/cmudict', 'license': 'BSD-2-Clause'},
             {'name': 'CC-CEDICT', 'url': 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict', 'license': 'CC BY-SA 4.0'},
             {'name': 'JMdict (EDRDG)', 'url': 'https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project', 'license': 'CC BY-SA 4.0'},
+            {'name': 'JMnedict (EDRDG)', 'url': 'https://www.edrdg.org/enamdict/enamdict_doc.html', 'license': 'CC BY-SA 4.0'},
         ],
     }
     dump(OUT / 'meta.json', meta)

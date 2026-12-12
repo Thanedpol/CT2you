@@ -1,0 +1,79 @@
+# Monthly update of the Japanese dictionary.
+# The EDRDG licence asks web dictionaries that use JMdict and JMnedict to update to the newest files
+# at least once a month (https://www.edrdg.org/edrdg/licence.html, section 4). This rebuilds dict/ja
+# from the newest JMdict, JMnedict and Wiktionary files, and pushes the result if anything changed.
+# Any failed download stops the job before the build, so the site never loses words.
+name: Update Japanese dictionary
+
+on:
+  schedule:
+    - cron: '0 2 1 * *'      # 02:00 UTC on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: update-japanese
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download sources
+        run: |
+          set -euo pipefail
+          SRC="$RUNNER_TEMP/src"
+          mkdir -p "$SRC/wn"
+          cd "$SRC"
+          get() { curl -sSfL --retry 5 --retry-all-errors -o "$1" "$2"; }
+          get JMdict_e.gz        http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz
+          get JMnedict.xml.gz    http://ftp.edrdg.org/pub/Nihongo/JMnedict.xml.gz
+          get WNdb-3.0.tar.gz    https://wordnetcode.princeton.edu/3.0/WNdb-3.0.tar.gz
+          get wn-data-tha.tab    https://raw.githubusercontent.com/omwn/omw-data/main/wns/tha/wn-data-tha.tab
+          get wn-data-cmn.tab    https://raw.githubusercontent.com/omwn/omw-data/main/wns/cow/wn-data-cmn.tab
+          get wn-data-jpn.tab    https://raw.githubusercontent.com/omwn/omw-data/main/wns/jpn/wn-data-jpn.tab
+          get cmudict.dict       https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict
+          tar -xzf WNdb-3.0.tar.gz -C wn
+          bash "$GITHUB_WORKSPACE/tools/fetch-gz.sh" \
+            https://kaikki.org/dictionary/Japanese/kaikki.org-dictionary-Japanese.jsonl wikt-ja.jsonl.gz
+          gzip -t wikt-ja.jsonl.gz
+          ls -la
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          python -I tools/build-dict.py "$RUNNER_TEMP/src" --only ja
+          node tools/build-dict-browse.mjs
+          node tools/build-sw.mjs
+
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard dict sw.js)" ]; then
+            echo "No changes this month."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dict sw.js
+          git commit -m "Monthly update of the Japanese dictionary (JMdict, JMnedict, Wiktionary)"
+          git push
+          # A push made with the workflow token may not start a Pages build by itself.
+          curl -sS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages/builds" || true

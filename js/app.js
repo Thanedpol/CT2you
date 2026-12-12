@@ -15,8 +15,9 @@ import * as glossary from './views/glossary.js';
 import * as journey from './views/journey.js';
 import * as dict from './views/dict.js';
 import * as talk from './views/talk.js';
+import * as credits from './views/credits.js';
 
-const ROUTES = { home, path, practice, talk, glossary, dict, journey };
+const ROUTES = { home, path, practice, talk, glossary, dict, journey, credits };
 // Old addresses that still arrive from bookmarks: #words became part of #glossary.
 const MOVED = { words: 'glossary' };
 const DEFAULT_ROUTE = 'home';

@@ -7,7 +7,7 @@ import { buildSession, kindsFor, estimateMinutes, GRADE } from '../srs.js';
 import { isCorrect, spokenMatch, firstChar } from '../pron.js';
 import { speak, canDictate, startListening, stopListening } from '../speech.js';
 import {
-  ICON, termBlock, meaningText, meaningLang, speakBtn, slowBtn, exampleBlock, noteBlock, langLabel, toast, levelPicker,
+  ICON, termBlock, meaningText, meaningLang, speakBtn, slowBtn, exampleBlock, noteBlock, langLabel, toast, levelPicker, dictSources,
 } from '../components.js';
 import * as grammar from './grammar.js';
 import * as patterns from './patterns.js';
@@ -380,7 +380,8 @@ function renderDictDeck(el) {
       <h1>${esc(t('practice.dictTitle'))}</h1>
       <p class="lead">${esc(langLabel(dictDeck.lang))}</p>
     </header>
-    <div id="dp-deck"></div>`;
+    <div id="dp-deck"></div>
+    ${dictSources()}`;
   renderDeck(dictDeck, el.querySelector('#dp-deck'));
   el.onchange = null;
   el.onclick = (e) => {
