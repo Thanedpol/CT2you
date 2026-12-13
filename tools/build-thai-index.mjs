@@ -76,9 +76,9 @@ for (const file of readdirSync(EN)) {
         });
       });
     });
-    // Wiktionary translation tables (tr) rank after the word's own senses, Thai Wiktionary meanings (thw) last.
+    // Wiktionary translation tables (tr) rank after the word's own senses, Thai Wiktionary (thw) or VOLUBILIS (thv) meanings last.
     // A Thai Wiktionary meaning is searchable by its short parts ('ใจลอย, เคลิบเคลิ้ม'), not as a long explanation.
-    const tables = [...(entry.tr ?? []), ...(entry.thw ?? []).map((g) => ({ th: g.th.flatMap(shortParts) }))];
+    const tables = [...(entry.tr ?? []), ...(entry.thw ?? entry.thv ?? []).map((g) => ({ th: g.th.flatMap(shortParts) }))];
     tables.forEach((table, gi) => {
       (table.th ?? []).forEach((th, ti) => {
         thaiKeys(th).forEach((key, k) => {

@@ -538,14 +538,14 @@ function detailEn(word, e) {
             </li>`).join('')}
         </ol>
       </section>`).join('')}
-    ${thaiMeanings(e.thw)}
+    ${thaiMeanings(e.thw ?? e.thv)}
     ${tables(e.tr)}
     ${credit('en', e, word)}`;
 }
 
 /**
- * Thai meanings from the Thai Wiktionary, by part of speech. Its senses are not those listed above,
- * so they are shown on their own, one line per sense.
+ * Thai meanings from the Thai Wiktionary (thw) or, for words it lacks, VOLUBILIS (thv), by part of speech.
+ * Their senses are not those listed above, so they are shown on their own, one line per sense.
  */
 function thaiMeanings(thw) {
   if (!thw?.length) return '';
@@ -660,12 +660,14 @@ function credit(lang, entry, word) {
   // Thai meanings from the Thai Wiktionary: thw is 1, the page's name when it is not the headword, or a list (English).
   const thw = list.find((e) => e.thw)?.thw;
   const thPage = typeof thw === 'string' ? thw : word;
+  const thv = list.some((e) => e.thv);
   const parts = [
     own && esc(t('dict.credit.own')),
     main && esc(t(`dict.credit.${lang}`)),
     names && esc(t('dict.credit.jaNames')),
     (wikt || wiktPos) && `${esc(t(wikt ? 'dict.credit.wikt' : 'dict.credit.wiktPos'))} <a href="${url}" target="_blank" rel="noopener">${esc(t('dict.credit.wiktLink'))}</a>`,
     thw && `${esc(t('dict.credit.thWikt'))} <a href="https://th.wiktionary.org/wiki/${encodeURIComponent(thPage)}" target="_blank" rel="noopener">${esc(t('dict.credit.thWiktLink'))}</a>`,
+    thv && `${esc(t('dict.credit.volubilis'))} <a href="https://belisan-volubilis.blogspot.com/" target="_blank" rel="noopener">${esc(t('dict.credit.volubilisLink'))}</a>`,
   ].filter(Boolean);
   return `<p class="source">${parts.join(' ')}</p>`;
 }

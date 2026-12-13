@@ -1,5 +1,5 @@
 // "Where the data comes from": every source of the dictionary, who made it, and its licence.
-// The licences ask for this: CC BY-SA 4.0 (CC-CEDICT, JMdict, JMnedict, Wiktionary in English and Thai) needs credit and a link
+// The licences ask for this: CC BY-SA 4.0 (CC-CEDICT, JMdict, JMnedict, Wiktionary in English and Thai, VOLUBILIS) needs credit and a link
 // to the licence, the WordNet licences need their copyright notice with every copy (dict/LICENSES/), and the
 // EDRDG licence needs an acknowledgement with links to its documentation and licence.
 
@@ -59,6 +59,11 @@ const SOURCES = [
   {
     name: 'Wiktionary ภาษาไทย', url: 'https://th.wiktionary.org/', by: { th: 'ผู้เขียน Wiktionary ภาษาไทย', en: 'Thai Wiktionary contributors' },
     use: { th: 'คำแปลไทยของคำอังกฤษ จีน และญี่ปุ่นที่ยังไม่มีคำแปลไทย ทุกคำมีลิงก์ไปหน้าของคำนั้น', en: 'Thai meanings for English, Chinese and Japanese words that had none; every such word links to its page' },
+    licence: CC_BY_SA,
+  },
+  {
+    name: 'VOLUBILIS Mundo', url: 'https://belisan-volubilis.blogspot.com/', by: 'Belisan',
+    use: { th: 'คำแปลไทยของคำอังกฤษและจีนที่ยังไม่มีคำแปลไทย', en: 'Thai meanings for English and Chinese words that had none' },
     licence: CC_BY_SA,
   },
   {

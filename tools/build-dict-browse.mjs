@@ -49,8 +49,8 @@ function posIndex() {
         const p = s.p === 's' ? 'a' : s.p;
         if (p in rows.en) has[p] = has[p] || Boolean(s.th?.length);
       }
-      // Thai meanings from the Thai Wiktionary, kept per part of speech (thw).
-      for (const g of e.thw ?? []) if (g.p in has) has[g.p] = true;
+      // Thai meanings from the Thai Wiktionary (thw) or VOLUBILIS (thv), kept per part of speech.
+      for (const g of e.thw ?? e.thv ?? []) if (g.p in has) has[g.p] = true;
       for (const [p, th] of Object.entries(has)) rows.en[p].push([word, th ? 1 : 0]);
     }
   }

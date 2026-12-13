@@ -13,12 +13,12 @@ are not part of this data.
 
 This dictionary data is distributed under the
 [Creative Commons Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/),
-as CC-CEDICT, JMdict, JMnedict and Wiktionary require for work built from them.
+as CC-CEDICT, JMdict, JMnedict, Wiktionary and VOLUBILIS require for work built from them.
 You may copy, change and share it, also commercially, if you credit the sources below and share your
 version under the same licence. The parts that come from WordNet also carry the notices in `LICENSES/`,
 which must stay with every copy.
 
-ข้อมูลพจนานุกรมชุดนี้เผยแพร่ด้วยสัญญาอนุญาต CC BY-SA 4.0 ตามที่ CC-CEDICT, JMdict, JMnedict และ Wiktionary
+ข้อมูลพจนานุกรมชุดนี้เผยแพร่ด้วยสัญญาอนุญาต CC BY-SA 4.0 ตามที่ CC-CEDICT, JMdict, JMnedict, Wiktionary และ VOLUBILIS
 กำหนดไว้สำหรับงานที่สร้างจากข้อมูลของเขา ใครจะคัดลอก แก้ไข หรือเผยแพร่ต่อก็ได้ รวมถึงใช้เชิงพาณิชย์
 ขอให้ระบุที่มาตามรายการด้านล่าง และเผยแพร่ฉบับของตนด้วยสัญญาเดียวกัน ส่วนที่มาจาก WordNet ต้องแนบข้อความลิขสิทธิ์ใน `LICENSES/` ไปด้วยทุกครั้ง
 
@@ -36,6 +36,7 @@ which must stay with every copy.
 | Japanese names | [JMnedict](https://www.edrdg.org/enamdict/enamdict_doc.html) | EDRDG | [EDRDG licence](https://www.edrdg.org/edrdg/licence.html), CC BY-SA 4.0 |
 | More English, Chinese and Japanese words, and translations | [Wiktionary](https://en.wiktionary.org/) | Wiktionary contributors | [CC BY-SA 4.0](https://en.wiktionary.org/wiki/Wiktionary:Copyrights) |
 | Thai meanings of English, Chinese and Japanese words that had none | [Thai Wiktionary](https://th.wiktionary.org/) | Thai Wiktionary contributors | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Thai meanings of English and Chinese words that had none (after the Thai Wiktionary) | [VOLUBILIS Mundo](https://belisan-volubilis.blogspot.com/) | Belisan | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Wiktionary as machine-readable data | [kaikki.org](https://kaikki.org/dictionary/) | Tatu Ylonen, wiktextract | same as Wiktionary |
 | English pronouns, prepositions, conjunctions, interjections, determiners | `data/dict-en-extra.json` | written and checked for Thankful | CC BY-SA 4.0 (with this folder) |
 

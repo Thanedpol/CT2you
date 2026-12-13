@@ -382,9 +382,10 @@ export function readingOf(lang, entry) {
 /** Thai translations of an entry, most common first (may be empty). */
 export function thaiOf(lang, entry, max = 4) {
   if (!entry) return [];
-  // English: the senses' Thai, else the Thai Wiktionary's meanings (thw), shortest first so a list row stays short.
+  // English: the senses' Thai, else the Thai Wiktionary's (thw) or VOLUBILIS's (thv) meanings, shortest first
+  // so a list row stays short.
   const list = lang === 'en' ? (entry.s.some((s) => s.th?.length) ? entry.s.flatMap((s) => s.th ?? [])
-    : (entry.thw ?? []).flatMap((g) => g.th).sort((a, b) => a.length - b.length))
+    : (entry.thw ?? entry.thv ?? []).flatMap((g) => g.th).sort((a, b) => a.length - b.length))
     : lang === 'zh' ? entry.th ?? []
     : entry.flatMap((e) => e.th ?? []);
   return [...new Set(list)].slice(0, max);

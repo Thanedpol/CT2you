@@ -18,6 +18,7 @@ they come from data/dict-en-extra.json (hand-written, checked) and are put befor
                                                (kaikki.org-dictionary-<Language>.jsonl, saved gzipped)
   wikt-th.jsonl.gz                             the Thai Wiktionary from kaikki.org (thwiktionary
                                                raw-wiktextract-data.jsonl, saved gzipped), optional
+  volubilis-mundo.xlsx                         VOLUBILIS Mundo (belisan-volubilis.blogspot.com), optional
 
 Output (all JSON, UTF-8, compact):
   dict/meta.json                 counts, bucket lists, credits
@@ -31,7 +32,8 @@ Output (all JSON, UTF-8, compact):
   dict/ja/nc/<n>.json            { headword: [[reading, romaji, types, gloss?, th?]] }  JMnedict names
   dict/ja/n/<key>.json           { romajiKey: [headword] }   names only (ja/r is words only: the A-Z list)
 Wiktionary adds only words the other sources lack; such entries carry "w": 1 (credit and link).
-The Thai Wiktionary adds Thai meanings only to words without Thai; they carry "thw" (credit and link).
+The Thai Wiktionary, then VOLUBILIS, add Thai meanings only to words without Thai; they carry "thw" or
+"thv" (credit and link).
 The bucket rules are mirrored in js/dict.js; change both together.
 """
 
@@ -1141,6 +1143,110 @@ def add_thai_ja(entries, names):
     return words, named
 
 
+# ---------- VOLUBILIS: Thai meanings ----------
+
+# VOLUBILIS Mundo by Belisan is a Thai dictionary: each row is a Thai word with its English (and for
+# some rows Chinese) translations. Read the other way round, it gives Thai for English and Chinese words.
+# Like the Thai Wiktionary it goes only to words that have no Thai yet, kept apart: English as
+# thv: [{p, th}] per part of speech, Chinese as th with thv: 1 (credit and link).
+VOL_COLS = {'th': 3, 'en': 4, 'type': 6, 'usage': 7, 'level': 12, 'zh': 33}
+VOL_POS = {'n.': 'n', 'n. exp.': 'n', 'n. (loc.)': 'n', 'v.': 'v', 'v. exp.': 'v', 'v. (loc.)': 'v', 'adj.': 'a',
+           'adj. (loc.)': 'a', 'adj. num.': 'a', 'adv.': 'r', 'interj.': 'int', 'excl.': 'int', 'onomat.': 'int',
+           'n. prop.': 'name', '[TM]': 'name', 'org.': 'name', 'pref.': 'pre', 'pref. (adj.)': 'pre', 'num.': 'num',
+           'conj.': 'conj', 'pr.': 'pron', 'pr. pers.': 'pron', 'prep.': 'prep'}
+# Old, regional (Isan, other Tai), royal and poetic Thai is not what an English or Chinese word means in everyday Thai.
+VOL_SKIP_USAGE = re.compile(r'obsol|reg\.|Isan|Tai|royal|poet')
+VOL_ENGLISH_NOTE = re.compile(r'\s*\((Am|Brit|UK|US|Aust|pref|suff)\.?\)$')   # 'offense (Am.)'
+XLSX = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+
+
+def xlsx_rows(path):
+    """The rows of the first sheet of an .xlsx file as lists of strings (no spreadsheet library needed)."""
+    import zipfile
+    z = zipfile.ZipFile(path)
+    strings = []
+    for _, el in ET.iterparse(z.open('xl/sharedStrings.xml')):
+        if el.tag == XLSX + 'si':
+            strings.append(''.join(t.text or '' for t in el.iter(XLSX + 't')))
+            el.clear()
+    for _, el in ET.iterparse(z.open('xl/worksheets/sheet1.xml')):
+        if el.tag != XLSX + 'row':
+            continue
+        cells = {}
+        for c in el.findall(XLSX + 'c'):
+            v, kind = c.find(XLSX + 'v'), c.get('t')
+            letters = re.match(r'[A-Z]+', c.get('r')).group()
+            col = 0
+            for ch in letters:
+                col = col * 26 + ord(ch) - 64
+            if kind == 'inlineStr':
+                cells[col - 1] = ''.join(x.text or '' for x in c.iter(XLSX + 't'))
+            elif v is not None:
+                cells[col - 1] = strings[int(v.text)] if kind == 's' else v.text
+        el.clear()
+        row = [''] * (max(cells) + 1 if cells else 0)
+        for k, v in cells.items():
+            row[k] = ' '.join(v.replace('\xa0', ' ').split())
+        yield row
+
+
+_VOL = None
+
+
+def volubilis():
+    """[(type, level, Thai forms, English pieces, Chinese simplified forms)], read once."""
+    global _VOL
+    if _VOL is None:
+        _VOL = []
+        path = SRC / 'volubilis-mundo.xlsx'
+        if not path.exists():
+            print('  volubilis-mundo.xlsx not found: no VOLUBILIS meanings')
+            return _VOL
+        cell = lambda r, k: r[VOL_COLS[k]] if len(r) > VOL_COLS[k] else ''
+        for n, r in enumerate(xlsx_rows(path)):
+            if n < 2 or not cell(r, 'th') or VOL_SKIP_USAGE.search(cell(r, 'usage')):
+                continue   # rows 1-2: title and column names
+            # 'อเบอร์ดีน = แอเบอร์ดีน' is one word in two spellings; '; ' separates words.
+            forms = [x.split('=')[0].strip() for x in cell(r, 'th').split(';') if x.split('=')[0].strip()]
+            english = [VOL_ENGLISH_NOTE.sub('', x.strip()) for x in cell(r, 'en').split(';')]
+            english = [x for x in english if x and not x.startswith('[') and '...' not in x and '…' not in x]
+            chinese = [x.split('/')[0].strip() for x in cell(r, 'zh').split(';') if x.split('/')[0].strip()]   # simplified / traditional
+            level = re.match(r'A([012])', cell(r, 'level'))
+            _VOL.append((cell(r, 'type'), int(level.group(1)) if level else 3, forms, english, chinese))
+    return _VOL
+
+
+def add_volubilis_en(entries):
+    """Thai for English words without Thai: rows where the word is an earlier translation, and more
+    common Thai words (VOLUBILIS levels A0-A2), come first."""
+    found = defaultdict(list)
+    for order, (kind, level, forms, english, _) in enumerate(volubilis()):
+        for i, word in enumerate(english):
+            e = entries.get(word)
+            if e and not e.get('thw') and not any(s.get('th') for s in e['s']):
+                found[word].append(((i, level, order), VOL_POS.get(kind, ''), forms))
+    for word, rows in found.items():
+        groups = {}
+        for _, p, forms in sorted(rows, key=lambda x: x[0]):
+            g = groups.setdefault(p, [])
+            g.extend(x for x in forms if x not in g)
+        entries[word]['thv'] = [{'p': p, 'th': th[:MAX_THW]} if p else {'th': th[:MAX_THW]} for p, th in groups.items()]
+    return len(found)
+
+
+def add_volubilis_zh(entries):
+    found = defaultdict(list)
+    for kind, level, forms, _, chinese in volubilis():
+        for head in chinese:
+            e = entries.get(head)
+            if e is not None and not e.get('th'):   # th is set after this loop, so only other sources count
+                found[head].extend(x for x in forms if x not in found[head])
+    for head, th in found.items():
+        entries[head]['th'] = th[:MAX_THW]
+        entries[head]['thv'] = 1
+    return len(found)
+
+
 # JMdict part-of-speech names, most specific first. Whole words only: "adverb" must not catch
 # "adverbial noun", and "verb" must not catch "adverb"; "pronoun" is checked before "noun".
 POS_SHORT = [(r'\bpronoun', 'pron'), (r'pre-noun adjectival', 'det'), (r'adjectival nouns|\badjective', 'a'),
@@ -1288,9 +1394,12 @@ def main():
         wikt_en = add_wikt_en(entries, cmu)
         print('adding Thai meanings from the Thai Wiktionary')
         th_en = add_thai_en(entries)
+        print('adding Thai meanings from VOLUBILIS')
+        vol_en = add_volubilis_en(entries)
         parts['en'] = write_en(entries)
         parts['en']['wikt'] = wikt_en
         parts['en']['thWikt'] = th_en
+        parts['en']['volubilis'] = vol_en
         parts['th'] = write_th_index(synsets, order, tha)
     if want('zh'):
         print('building Chinese')
@@ -1298,8 +1407,10 @@ def main():
         print('adding Chinese words from Wiktionary')
         wikt_zh, pos_zh = add_wikt_zh(zh_entries)
         th_zh = add_thai_zh(zh_entries)
+        vol_zh = add_volubilis_zh(zh_entries)
         parts['zh'] = write_zh(zh_entries)
         parts['zh']['thWikt'] = th_zh
+        parts['zh']['volubilis'] = vol_zh
         parts['zh']['wikt'] = wikt_zh
         parts['zh']['wiktPos'] = pos_zh
     if want('ja'):
@@ -1330,6 +1441,7 @@ def main():
             {'name': 'JMdict (EDRDG)', 'url': 'https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project', 'license': 'CC BY-SA 4.0'},
             {'name': 'JMnedict (EDRDG)', 'url': 'https://www.edrdg.org/enamdict/enamdict_doc.html', 'license': 'CC BY-SA 4.0'},
             {'name': 'Wiktionary (English and Thai editions), as data from kaikki.org (wiktextract)', 'url': 'https://kaikki.org/', 'license': 'CC BY-SA 4.0'},
+            {'name': 'VOLUBILIS Mundo (Belisan)', 'url': 'https://belisan-volubilis.blogspot.com/', 'license': 'CC BY-SA 4.0'},
         ],
     }
     dump(OUT / 'meta.json', meta)
