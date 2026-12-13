@@ -755,6 +755,15 @@ def en_tables(d):
     return [{'s': label, **row} if label else row for label, row in tables.items()]
 
 
+# Headwords that are not words to learn: censored spellings (a**hole, b!tch, f@%k, d—n) and Braille
+# cells (⠁⠉). Senses Wiktionary itself calls "censored spelling of" (s--t) are dropped where they are read. Symbols between spaces ("don't @ me", "for $500") and in names (AT&T, A+) stay.
+CENSORED = re.compile(r'[*`\u2800-\u28ff]|[^\W\d_][@!$%—]|[@!$%—][^\W\d_]')   # [^\W\d_]: a letter
+
+
+def not_a_word(word):
+    return bool(CENSORED.search(word))
+
+
 def add_wikt_en(entries, cmu):
     """English words from Wiktionary that WordNet and the hand-written file do not have, and the
     translation tables (Thai, Chinese, Japanese) of every English word, new or not (field tr)."""
@@ -772,12 +781,14 @@ def add_wikt_en(entries, cmu):
                 e['tr'] = (e.get('tr', []) + tables)[:MAX_TR_TABLES]
                 tabled.add(word)
             continue
-        if word.lower() in known and word not in added:
+        if (word.lower() in known or not_a_word(word)) and word not in added:
             continue
         senses = []
         for sn in d.get('senses', []):
             tags = set(sn.get('tags', []))
             if 'form_of' in sn or 'alt_of' in sn or WIKT_POINTER_TAGS & tags or not sn.get('glosses'):
+                continue
+            if sn['glosses'][-1].lower().startswith('censored spelling of'):
                 continue
             sense = {'p': p, 'd': en_definition(' '.join(sn['glosses'][-1].split()), lower_words)}
             ex = [' '.join(x['text'].split()) for x in sn.get('examples', [])

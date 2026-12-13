@@ -21,7 +21,7 @@ const keyOf = (file) => file.replace(/\.json$/, '').replace(/-$/, '');
 
 const PART = 3000;
 const POS = {
-  en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'abbr', 'name', 'phrase'],
+  en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'name', 'phrase'],
   zh: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'ctr', 'prt', 'name', 'phrase'],
   ja: ['pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'],
 };

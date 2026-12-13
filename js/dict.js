@@ -405,7 +405,7 @@ export function gist(lang, entry) {
  * words take theirs from Wiktionary (entry.p), and words Wiktionary lacks have none.
  */
 export const POS = {
-  en: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'abbr', 'name', 'phrase'],
+  en: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'name', 'phrase'],
   zh: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'ctr', 'prt', 'name', 'phrase'],
   ja: ['n', 'pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'],
 };
