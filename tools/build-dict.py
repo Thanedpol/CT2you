@@ -811,14 +811,14 @@ WIKT_ZH_POS = {'noun', 'verb', 'adj', 'adv', 'pron', 'num', 'intj', 'conj', 'pre
 # Senses marked with one of these and not with Mandarin belong to another Chinese language.
 ZH_OTHER = {'Cantonese', 'Hokkien', 'Min-Nan', 'Hakka', 'Teochew', 'Wu', 'Min-Dong', 'Min-Bei', 'Gan', 'Xiang',
             'Jin', 'Pinghua', 'Shanghai', 'Taishanese', 'Puxian-Min', 'Hainanese', 'Leizhou-Min', 'Dungan'}
-TONE_MARKS = dict.fromkeys(map(ord, '\u0304\u0301\u030c\u0300'))   # macron, acute, caron, grave
+COMBINING_TONES = dict.fromkeys(map(ord, '\u0304\u0301\u030c\u0300'))   # macron, acute, caron, grave
 HAN = re.compile(r'[\u3400-\u9fff\U00020000-\U0003134f]')   # CJK ideographs, extension A and B-G
 PINYIN_TEXT = re.compile(r"^[A-Za-z\u00c0-\u024f\u0300-\u036f' -]+$")
 
 
 def plain_pinyin(s):
     """Pinyin without tone marks, one character per letter (ü stays ü)."""
-    return unicodedata.normalize('NFC', unicodedata.normalize('NFD', s.lower()).translate(TONE_MARKS))
+    return unicodedata.normalize('NFC', unicodedata.normalize('NFD', s.lower()).translate(COMBINING_TONES))
 
 
 def split_pinyin(py, n, syllables):
