@@ -199,8 +199,24 @@ function termRow(term, show, ctx) {
         ${termBlock(term, show, ctx.journey.native, 'md')}
         <span class="meaning">${meaningText(term, show, ctx.journey.native)}</span>
       </button>
-      <div class="row-side">${term.pos ? `<span class="tag tag-pos">${esc(t(`pos.${term.pos}`))}</span>` : ''}${domainTag(term.domain)}${speakBtn(term, show)}${starBtn(term)}</div>
+      <div class="row-tags">${term.pos ? `<span class="tag tag-pos">${esc(t(`pos.${term.pos}`))}</span>` : ''}${domainTag(term.domain)}</div>
+      <div class="row-actions">${speakBtn(term, show)}${starBtn(term)}</div>
     </li>`;
+}
+
+/**
+ * Glossary words as one table-like list: every row shares the columns of .terms (CSS subgrid), so the
+ * meanings start at the same place whatever the length of the word or its tags. The heading row is for
+ * the eye only; each row reads in full on its own.
+ */
+function termList(terms, show, ctx) {
+  return `
+    <ul class="terms">
+      <li class="terms-head" aria-hidden="true">
+        <span>${esc(t('glo.colWord'))}</span><span>${esc(t('glo.colMeaning'))}</span><span>${esc(t('glo.colTags'))}</span><span></span>
+      </li>
+      ${terms.map((term) => termRow(term, show, ctx)).join('')}
+    </ul>`;
 }
 
 function drawGlossary(box, ctx) {
@@ -226,7 +242,7 @@ function drawGlossary(box, ctx) {
         <button type="button" class="btn btn-green" data-act="practise-results">${esc(t('words.practiseResults', { n: Math.min(list.length, 20) }))}</button>
       </div>
     </div>
-    <ul class="terms">${list.slice(0, ui.limit).map((term) => termRow(term, show, ctx)).join('')}</ul>
+    ${termList(list.slice(0, ui.limit), show, ctx)}
     ${list.length > ui.limit ? `<div class="more-row"><button type="button" class="btn" data-act="more">${esc(t('glo.more', { n: Math.min(PAGE, list.length - ui.limit), left: list.length - ui.limit }))}</button></div>` : ''}`;
 }
 
@@ -255,7 +271,7 @@ function renderMine(box, ctx) {
           </div>
           <button type="button" class="btn btn-green" data-act="practise-starred">${esc(t('words.practiseSaved'))}</button>
         </div>
-        <ul class="terms">${starred.map((term) => termRow(term, show, ctx)).join('')}</ul>
+        ${termList(starred, show, ctx)}
       </section>` : ''}
     ${s.saved.length ? `
       <section class="mine-block">
