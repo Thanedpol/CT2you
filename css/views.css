@@ -484,6 +484,9 @@
 .glo-pos-info strong { color: var(--ink); margin-right: 4px; }
 .tag-pos { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 40%, var(--line)); }
 
+/* Chinese dictionary page: the word's parts of speech, above its meanings. */
+.pos-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+
 /* ----- Credits ----- */
 .credits { margin-top: 28px; display: grid; gap: 12px; max-width: 72ch; }
 .credits-list { display: grid; gap: 14px; }

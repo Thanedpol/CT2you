@@ -5,9 +5,9 @@
 //
 // It also writes dict/pos/: for every part of speech except nouns (most words are nouns), the words
 // that have it, in the same A-Z order, cut into parts of PART words: pos/<lang>-<pos>-<i>.json holds
-// rows [word, hasThai] (Japanese: [word, readingKey, hasThai]). browse.json "pos" lists each part's
-// first key, so a filtered list starts at the right part and never reads the shards of other words.
-// hasThai is per part of speech for English (a verb sense with Thai), per word for Japanese.
+// rows [word, hasThai] (Chinese and Japanese: [word, readingKey, hasThai]). browse.json "pos" lists each
+// part's first key, so a filtered list starts at the right part and never reads the shards of other words.
+// hasThai is per part of speech for English (a verb sense with Thai), per word for Chinese and Japanese.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,10 +20,16 @@ const SOURCES = { en: 'dict/en', zh: 'dict/zh/p', ja: 'dict/ja/r' };
 const keyOf = (file) => file.replace(/\.json$/, '').replace(/-$/, '');
 
 const PART = 3000;
-const POS = { en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'abbr', 'name', 'phrase'], ja: ['pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'] };
+const POS = {
+  en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'abbr', 'name', 'phrase'],
+  zh: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'ctr', 'prt', 'name', 'phrase'],
+  ja: ['pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'],
+};
+const LANGS = Object.keys(POS);
 
-// Keys mirrored from js/dict.js (latinKey, romajiKey).
+// Keys mirrored from js/dict.js (latinKey, pinyinKey, romajiKey).
 const latinKey = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').replace(/[^a-z]/g, '_');
+const pinyinKey = (s) => latinKey(s).replace(/_/g, '');
 function romajiKey(w) {
   let k = latinKey(w).replace(/_/g, '');
   for (const [a, b] of [['ou', 'o'], ['oo', 'o'], ['uu', 'u'], ['aa', 'a'], ['ii', 'i'], ['ee', 'e']]) k = k.split(a).join(b);
@@ -34,8 +40,8 @@ const readDir = (dir) => fs.readdirSync(path.join(root, dir)).filter((f) => f.en
   .map((f) => JSON.parse(fs.readFileSync(path.join(root, dir, f), 'utf8')));
 
 function posIndex() {
-  const rows = { en: {}, ja: {} };
-  for (const lang of ['en', 'ja']) for (const p of POS[lang]) rows[lang][p] = [];
+  const rows = { en: {}, zh: {}, ja: {} };
+  for (const lang of LANGS) for (const p of POS[lang]) rows[lang][p] = [];
   for (const file of readDir('dict/en')) {
     for (const [word, e] of Object.entries(file)) {
       const has = {};
@@ -44,6 +50,12 @@ function posIndex() {
         if (p in rows.en) has[p] = has[p] || Boolean(s.th?.length);
       }
       for (const [p, th] of Object.entries(has)) rows.en[p].push([word, th ? 1 : 0]);
+    }
+  }
+  for (const file of readDir('dict/zh/c')) {
+    for (const [word, e] of Object.entries(file)) {
+      const key = pinyinKey(e.py?.[0] ?? '');
+      for (const p of e.p ?? []) if (p in rows.zh) rows.zh[p].push([word, key, e.th?.length ? 1 : 0]);
     }
   }
   for (const file of readDir('dict/ja/c')) {
@@ -64,10 +76,10 @@ function posIndex() {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const index = {};
-  for (const lang of ['en', 'ja']) {
+  for (const lang of LANGS) {
     index[lang] = {};
     for (const [p, list] of Object.entries(rows[lang])) {
-      // Same order as the A-Z list: English by headword key, Japanese by its main reading.
+      // Same order as the A-Z list: English by headword key, Chinese and Japanese by the main reading.
       const key = lang === 'en' ? (r) => latinKey(r[0]) : (r) => r[1];
       list.sort((a, b) => cmp(key(a), key(b)) || (lang === 'en' ? a[0].localeCompare(b[0]) : cmp(a[0], b[0])));
       index[lang][p] = [];

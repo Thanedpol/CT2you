@@ -573,6 +573,7 @@ function detailZh(word, e) {
     ${curatedLink('zh', word)}
     <section class="sense-group">
       <h2>${esc(t('dict.meaning'))}</h2>
+      ${e.p?.length ? `<p class="pos-tags">${e.p.map((p) => `<span class="tag">${esc(t(`pos.${p}`))}</span>`).join(' ')}</p>` : ''}
       <ol class="senses">${e.d.map((d) => `<li><p class="def" lang="en">${esc(d)}</p></li>`).join('')}</ol>
       ${translations({ th: e.th, en: e.en }, { enLinks: true })}
     </section>
@@ -637,12 +638,14 @@ function credit(lang, entry, word) {
   const main = list.some((e) => !e.w && !(lang === 'ja' && e.d[0]?.p === 'name'));
   const names = lang === 'ja' && list.some((e) => e.d[0]?.p === 'name');
   const wikt = list.some((e) => e.w || e.tr);
+  // A CC-CEDICT word whose parts of speech come from Wiktionary.
+  const wiktPos = !wikt && lang === 'zh' && entry?.p?.length;
   const url = `https://en.wiktionary.org/wiki/${encodeURIComponent(word)}#${WIKT_SECTION[lang]}`;
   const parts = [
     own && esc(t('dict.credit.own')),
     main && esc(t(`dict.credit.${lang}`)),
     names && esc(t('dict.credit.jaNames')),
-    wikt && `${esc(t('dict.credit.wikt'))} <a href="${url}" target="_blank" rel="noopener">${esc(t('dict.credit.wiktLink'))}</a>`,
+    (wikt || wiktPos) && `${esc(t(wikt ? 'dict.credit.wikt' : 'dict.credit.wiktPos'))} <a href="${url}" target="_blank" rel="noopener">${esc(t('dict.credit.wiktLink'))}</a>`,
   ].filter(Boolean);
   return `<p class="source">${parts.join(' ')}</p>`;
 }

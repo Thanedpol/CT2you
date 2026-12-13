@@ -806,8 +806,13 @@ def add_wikt_en(entries, cmu):
 
 # ---------- Wiktionary: Chinese ----------
 
-WIKT_ZH_POS = {'noun', 'verb', 'adj', 'adv', 'pron', 'num', 'intj', 'conj', 'prep', 'particle', 'classifier',
-               'det', 'phrase', 'proverb', 'name', 'prefix', 'suffix', 'postp'}
+# Wiktionary's parts of speech and the codes the site uses. Postpositions (上, 里) have no code of
+# their own on the site, so those words come in without one.
+WIKT_ZH_POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r', 'pron': 'pron', 'num': 'num', 'intj': 'int',
+               'conj': 'conj', 'prep': 'prep', 'particle': 'prt', 'classifier': 'ctr', 'det': 'det',
+               'phrase': 'phrase', 'proverb': 'phrase', 'name': 'name', 'prefix': 'pre', 'suffix': 'suf',
+               'postp': None}
+ZH_POS_ORDER = list(dict.fromkeys(c for c in WIKT_ZH_POS.values() if c))
 # Senses marked with one of these and not with Mandarin belong to another Chinese language.
 ZH_OTHER = {'Cantonese', 'Hokkien', 'Min-Nan', 'Hakka', 'Teochew', 'Wu', 'Min-Dong', 'Min-Bei', 'Gan', 'Xiang',
             'Jin', 'Pinghua', 'Shanghai', 'Taishanese', 'Puxian-Min', 'Hainanese', 'Leizhou-Min', 'Dungan'}
@@ -862,28 +867,48 @@ def zh_simplified(d):
     return d['word']
 
 
+def pinyin_match_key(py):
+    """Pinyin compared across sources: tone marks kept, case, spaces and apostrophes not."""
+    return re.sub(r"[\s'’·-]", '', unicodedata.normalize('NFC', py.lower()))
+
+
 def add_wikt_zh(entries):
-    """Chinese words from Wiktionary that CC-CEDICT does not have, by their simplified form.
-    Mandarin only: a word needs a Mandarin pinyin, and senses of other Chinese languages are left out."""
+    """Chinese words from Wiktionary that CC-CEDICT does not have, by their simplified form, and the
+    parts of speech of every word (CC-CEDICT has none) as p, in ZH_POS_ORDER.
+    Mandarin only: a word needs a Mandarin pinyin, and senses of other Chinese languages are left out.
+    A CC-CEDICT word takes a part of speech only from a Wiktionary entry with the same pinyin, so a
+    word with two readings (行 háng, xíng) gets the classes of each reading it really has.
+    The classes belong to the whole word: the two sources split meanings differently."""
     syllables = {plain_pinyin(x) for e in entries.values() for py in e['py'] for x in py.split()}
+    readings = {h: {pinyin_match_key(py) for py in e['py']} for h, e in entries.items()}
+    pos = defaultdict(set)
     added = set()
     other = lambda tags: bool(tags & ZH_OTHER) and 'Mandarin' not in tags
     for d in wikt_lines('wikt-zh.jsonl.gz'):
         if d.get('lang_code') != 'zh' or d.get('pos') not in WIKT_ZH_POS:
             continue
         simp = zh_simplified(d)
-        if not simp or (simp in entries and simp not in added) or not HAN.search(simp):
+        if not simp or not HAN.search(simp):
             continue
         py, glosses = zh_pinyin(d), wikt_senses(d, other)
         if not py or not glosses:
             continue
+        code = WIKT_ZH_POS[d['pos']]
+        if simp in readings:
+            if code and pinyin_match_key(py) in readings[simp]:
+                pos[simp].add(code)
+            continue
+        if code:
+            pos[simp].add(code)
         py = split_pinyin(py, len(HAN.findall(simp)), syllables) or py
         e = entries.setdefault(simp, {'py': [], 'd': [], 'w': 1})
         added.add(simp)
         if py not in e['py']:
             e['py'].append(py)
         e['d'] = uniq(e['d'] + glosses, 8)
-    return len(added)
+    for head, codes in pos.items():
+        entries[head]['p'] = [c for c in ZH_POS_ORDER if c in codes]
+    return len(added), sum(1 for h in pos if h in readings)
 
 
 # ---------- Wiktionary: Japanese ----------
@@ -1107,9 +1132,10 @@ def main():
         print('building Chinese')
         zh_entries = build_zh(synsets, cmn, tha, order)
         print('adding Chinese words from Wiktionary')
-        wikt_zh = add_wikt_zh(zh_entries)
+        wikt_zh, pos_zh = add_wikt_zh(zh_entries)
         parts['zh'] = write_zh(zh_entries)
         parts['zh']['wikt'] = wikt_zh
+        parts['zh']['wiktPos'] = pos_zh
     if want('ja'):
         print('building Japanese')
         words, known = build_ja(synsets, jpn, tha, order)

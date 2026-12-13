@@ -394,18 +394,19 @@ export function gist(lang, entry) {
 }
 
 // ---------- filters ----------
-// Filters work on what every entry carries: part of speech (English and Japanese; CC-CEDICT has none),
+// Filters work on what every entry carries: part of speech (Chinese ones come from Wiktionary),
 // whether there is a Thai translation, and the shape of the word (one English word or a phrase,
 // the number of Chinese characters).
 
 /**
  * Parts of speech a dictionary can be filtered by: n noun, pron pronoun, v verb, a adjective, r adverb,
- * prep preposition, conj conjunction, int interjection, det determiner, prt particle (Japanese).
- * English function words come from data/dict-en-extra.json; CC-CEDICT has no parts of speech.
+ * prep preposition, conj conjunction, int interjection, det determiner, prt particle, ctr classifier.
+ * English function words come from data/dict-en-extra.json. CC-CEDICT has no parts of speech: Chinese
+ * words take theirs from Wiktionary (entry.p), and words Wiktionary lacks have none.
  */
 export const POS = {
   en: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'abbr', 'name', 'phrase'],
-  zh: [],
+  zh: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'ctr', 'prt', 'name', 'phrase'],
   ja: ['n', 'pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'],
 };
 export const ZH_CHARS = [1, 2, 3, 4];   // 4 means four or more
@@ -414,7 +415,7 @@ export const NO_FILTER = Object.freeze({ pos: '', thai: false, single: false, ch
 function posOf(lang, entry) {
   if (lang === 'en') return new Set(entry.s.map((s) => (s.p === 's' ? 'a' : s.p)));
   if (lang === 'ja') return new Set(entry.flatMap((e) => (e.d ?? []).map((d) => d.p)));
-  return new Set();
+  return new Set(entry.p ?? []);
 }
 
 /** Filters that only apply to some dictionaries are ignored for the others. */
@@ -495,7 +496,7 @@ export async function browseLetters(lang) {
 // in A-Z order and cut into parts; browse.json "pos" gives each part's first key. A filtered list or deck
 // reads only those words instead of every shard: 19 English interjections are one small file.
 
-/** First keys of the index parts of a part of speech, or null when it has no index (nouns, Chinese). */
+/** First keys of the index parts of a part of speech, or null when it has no index (nouns). */
 async function posParts(lang, pos) {
   if (!pos) return null;
   const b = await loadBrowse();
