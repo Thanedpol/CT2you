@@ -14,8 +14,8 @@ they come from data/dict-en-extra.json (hand-written, checked) and are put befor
   cedict.txt.gz                                CC-CEDICT
   JMdict_e.gz                                  JMdict (English glosses)
   JMnedict.xml.gz                              JMnedict (Japanese names), optional
-  wikt-ja.jsonl.gz  wikt-zh.jsonl.gz           Wiktionary, Japanese and Chinese, from kaikki.org, optional
-                                               (kaikki.org-dictionary-Japanese.jsonl, saved gzipped)
+  wikt-en.jsonl.gz  wikt-zh.jsonl.gz  wikt-ja.jsonl.gz   Wiktionary from kaikki.org, optional
+                                               (kaikki.org-dictionary-<Language>.jsonl, saved gzipped)
 
 Output (all JSON, UTF-8, compact):
   dict/meta.json                 counts, bucket lists, credits
@@ -705,6 +705,105 @@ def wikt_words(d, field):
     return [x['word'] for lst in lists for x in lst if x.get('word')]
 
 
+# ---------- Wiktionary: English ----------
+
+WIKT_EN_POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r', 'pron': 'pron', 'prep': 'prep', 'conj': 'conj',
+               'intj': 'int', 'det': 'det', 'article': 'det', 'num': 'num', 'name': 'name', 'phrase': 'phrase',
+               'prep_phrase': 'phrase', 'proverb': 'phrase', 'abbrev': 'abbr', 'contraction': 'cont',
+               'prefix': 'pre', 'suffix': 'suf', 'particle': 'prt'}
+MAX_EX_LEN = 160
+MAX_TR_TABLES = 8
+
+
+def en_definition(gloss, lower_words):
+    """Wiktionary writes 'A reference work.'; WordNet, the rest of the dictionary, 'a reference work'.
+    The first word is lowered only if it is a lower-case word ('A', 'To'), never a name ('Spanish')."""
+    first = gloss.split(' ', 1)[0]
+    if first[:1].isupper() and first[1:].islower() | (len(first) == 1) and first.lower() in lower_words:
+        gloss = gloss[0].lower() + gloss[1:]
+    return gloss[:-1] if gloss.endswith('.') and not gloss.endswith('..') else gloss
+
+
+def en_ipa(d):
+    """A phonemic transcription, American first; [phonetic] ones are left out."""
+    found = [x['ipa'] for x in d.get('sounds', []) if x.get('ipa', '').startswith('/')]
+    us = [x['ipa'] for x in d.get('sounds', []) if x.get('ipa', '').startswith('/')
+          and {'US', 'General-American'} & set(x.get('tags', []))]
+    return (us or found or [''])[0].strip('/')
+
+
+def en_tables(d):
+    """Thai, Mandarin (simplified) and Japanese rows of the entry's translation tables, one group per
+    table: {s: the table's own label for the meaning, th, zh, ja}. Tables name meanings in their own
+    words, so they are kept as tables instead of being matched to senses by guess."""
+    tables = {}
+    for t in d.get('translations', []):
+        code, word, tags = t.get('lang_code') or t.get('code'), ' '.join(t.get('word', '').split()), set(t.get('tags', []))
+        if code == 'th':
+            key = 'th'
+        elif code == 'ja':
+            key = 'ja'
+        elif (code == 'cmn' or (code == 'zh' and 'Mandarin' in tags)) and 'Traditional-Chinese' not in tags:
+            key = 'zh'
+        else:
+            continue
+        if key == 'zh' and '/' in word:
+            word = word.split('/')[-1].strip()   # '飛機 /飞机': traditional / simplified
+        if word:
+            row = tables.setdefault(t.get('sense', '').strip(), {})
+            row[key] = uniq(row.get(key, []) + [word], MAX_TR + 1)
+    return [{'s': label, **row} if label else row for label, row in tables.items()]
+
+
+def add_wikt_en(entries, cmu):
+    """English words from Wiktionary that WordNet and the hand-written file do not have, and the
+    translation tables (Thai, Chinese, Japanese) of every English word, new or not (field tr)."""
+    known = {w.lower() for w in entries}
+    lower_words = {w for w in entries if w == w.lower()}
+    added, tabled = {}, set()
+    for d in wikt_lines('wikt-en.jsonl.gz'):
+        word, p = d.get('word', ''), WIKT_EN_POS.get(d.get('pos'))
+        if d.get('lang_code') != 'en' or not p or not word:
+            continue
+        tables = en_tables(d)
+        if word in entries and word not in added:
+            if tables:
+                e = entries[word]
+                e['tr'] = (e.get('tr', []) + tables)[:MAX_TR_TABLES]
+                tabled.add(word)
+            continue
+        if word.lower() in known and word not in added:
+            continue
+        senses = []
+        for sn in d.get('senses', []):
+            tags = set(sn.get('tags', []))
+            if 'form_of' in sn or 'alt_of' in sn or WIKT_POINTER_TAGS & tags or not sn.get('glosses'):
+                continue
+            sense = {'p': p, 'd': en_definition(' '.join(sn['glosses'][-1].split()), lower_words)}
+            ex = [' '.join(x['text'].split()) for x in sn.get('examples', [])
+                  if x.get('type') == 'example' and x.get('text') and len(x['text']) <= MAX_EX_LEN
+                  and word.lower() in x['text'].lower()]
+            put(sense, 'x', uniq(ex, 2))
+            put(sense, 'syn', uniq([x['word'] for x in sn.get('synonyms', []) if x.get('word')], MAX_SYN, skip={word}))
+            put(sense, 'ant', uniq([x['word'] for x in sn.get('antonyms', []) if x.get('word')], MAX_ANT, skip={word}))
+            senses.append(sense)
+            if len(senses) >= MAX_SENSES_PER_POS:
+                break
+        if not senses:
+            continue
+        e = added.get(word)
+        if e is None:
+            e = added[word] = entries[word] = {'s': [], 'w': 1}
+            ipa = pron_for(word, cmu) or en_ipa(d)
+            if ipa:
+                e['ipa'] = ipa
+        e['s'].extend(senses)
+        if tables:
+            e['tr'] = (e.get('tr', []) + tables)[:MAX_TR_TABLES]
+    print(f'  {len(added)} new words; translation tables on {len(tabled)} WordNet words')
+    return len(added)
+
+
 # ---------- Wiktionary: Chinese ----------
 
 WIKT_ZH_POS = {'noun', 'verb', 'adj', 'adv', 'pron', 'num', 'intj', 'conj', 'prep', 'particle', 'classifier',
@@ -795,6 +894,16 @@ WIKT_JA_POS = {'noun': 'n', 'verb': 'v', 'adj': 'a', 'adv': 'r', 'pron': 'pron',
 KANA_ONLY = re.compile(r'^[\u3041-\u309f\u30a0-\u30ff]+$')
 
 
+# Wiktionary's name templates write the kind of name as the gloss ("a male given name", "a surname").
+WIKT_NAME_TYPES = [('a male given name', 'masc'), ('a female given name', 'fem'), ('a unisex given name', 'given'),
+                   ('a given name', 'given'), ('a surname', 'surname'), ('a place name', 'place')]
+
+
+def wikt_name_type(gloss):
+    g = gloss.lower()
+    return next((code for start, code in WIKT_NAME_TYPES if g.startswith(start)), 'other')
+
+
 def ruby_reading(form, ruby):
     """Reading of a written form from its furigana pairs: 女神 + [[女, じょ], [神, しん]] = じょしん."""
     out, i = '', 0
@@ -818,21 +927,23 @@ def ja_reading(d):
     return d['word'] if KANA_ONLY.match(d['word']) else ''
 
 
-def add_wikt_ja(entries, known):
-    """Japanese words from Wiktionary that JMdict does not have, under any written form or reading.
-    One entry per reading, its senses in Wiktionary's order; w marks the source (credit and link)."""
+def add_wikt_ja(entries, known, names):
+    """Japanese words from Wiktionary that JMdict does not have, under any written form or reading,
+    and names JMnedict does not have with the same reading. One entry per reading, its senses in
+    Wiktionary's order; w marks the source (credit and link)."""
+    named = {(head, r[0] or head) for head, rows in names.items() for r in rows}
     added = {}
     for d in wikt_lines('wikt-ja.jsonl.gz'):
         head, p = d.get('word', ''), WIKT_JA_POS.get(d.get('pos'))
         if d.get('lang_code') != 'ja' or not p or not head or head in known:
             continue
         glosses, reading = wikt_senses(d), ja_reading(d)
-        if not glosses or not reading:
+        if not glosses or not reading or (p == 'name' and (head, reading) in named):
             continue
         senses = [{'g': [g]} for g in glosses]
         senses[0]['p'] = p
         if p == 'name':
-            senses[0]['nt'] = ['other']
+            senses[0]['nt'] = [wikt_name_type(glosses[0])]
         e = added.get((head, reading))
         if e is None:
             e = added[(head, reading)] = {'r': reading if reading != head else '',
@@ -987,7 +1098,10 @@ def main():
         print('building English')
         entries = build_en(synsets, order, cmu, tha, cmn, jpn)
         add_extra_en(entries, cmu)
+        print('adding English words from Wiktionary')
+        wikt_en = add_wikt_en(entries, cmu)
         parts['en'] = write_en(entries)
+        parts['en']['wikt'] = wikt_en
         parts['th'] = write_th_index(synsets, order, tha)
     if want('zh'):
         print('building Chinese')
@@ -999,10 +1113,11 @@ def main():
     if want('ja'):
         print('building Japanese')
         words, known = build_ja(synsets, jpn, tha, order)
-        print('adding Japanese words from Wiktionary')
-        wikt_ja = add_wikt_ja(words, known)
         print('adding Japanese names')
-        parts['ja'] = write_ja(words, build_names())
+        names = build_names()
+        print('adding Japanese words from Wiktionary')
+        wikt_ja = add_wikt_ja(words, known, names)
+        parts['ja'] = write_ja(words, names)
         parts['ja']['wikt'] = wikt_ja
     for name in ('en', 'th', 'zh', 'ja'):
         if name not in parts:

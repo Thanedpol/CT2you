@@ -54,6 +54,19 @@ for (const file of readdirSync(EN)) {
         });
       });
     });
+    // Wiktionary translation tables (tr) rank after the word's own senses.
+    (entry.tr ?? []).forEach((table, gi) => {
+      (table.th ?? []).forEach((th, ti) => {
+        thaiKeys(th).forEach((key, k) => {
+          const cur = [k > 0 ? 1 : 0, (entry.s?.length ?? 0) + gi, ti];
+          let m = best.get(key);
+          if (!m) best.set(key, (m = new Map()));
+          const old = m.get(word);
+          if (!old || better(cur, old)) m.set(word, cur);
+          senses.set(word, entry.s?.length ?? 0);
+        });
+      });
+    });
   }
 }
 

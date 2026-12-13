@@ -20,7 +20,7 @@ const SOURCES = { en: 'dict/en', zh: 'dict/zh/p', ja: 'dict/ja/r' };
 const keyOf = (file) => file.replace(/\.json$/, '').replace(/-$/, '');
 
 const PART = 3000;
-const POS = { en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det'], ja: ['pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'] };
+const POS = { en: ['pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'abbr', 'name', 'phrase'], ja: ['pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'] };
 
 // Keys mirrored from js/dict.js (latinKey, romajiKey).
 const latinKey = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').replace(/[^a-z]/g, '_');

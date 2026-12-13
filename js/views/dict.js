@@ -506,7 +506,8 @@ function translations(sense, { skip = [], enLinks = false } = {}) {
 
 // Hand-written function-word senses (OWN_POS) come first: "in" is above all a preposition, "a" a determiner,
 // not WordNet's indium or angstrom. Then WordNet's classes in the usual order.
-const POS_ORDER = ['pron', 'det', 'prep', 'conj', 'int', 'n', 'v', 'a', 'r'];
+// Words added from Wiktionary bring more classes; they follow, names and phrases last.
+const POS_ORDER = ['pron', 'det', 'prep', 'conj', 'int', 'n', 'v', 'a', 's', 'r', 'num', 'prt', 'pre', 'suf', 'abbr', 'cont', 'name', 'phrase'];
 
 function detailEn(word, e) {
   const groups = {};
@@ -537,7 +538,23 @@ function detailEn(word, e) {
             </li>`).join('')}
         </ol>
       </section>`).join('')}
+    ${tables(e.tr)}
     ${credit('en', e, word)}`;
+}
+
+/**
+ * Translation tables from Wiktionary. Each table names the meaning in its own words, so it is shown
+ * as it is, with that label, rather than matched to one of the senses above.
+ */
+function tables(tr) {
+  if (!tr?.length) return '';
+  return `
+    <section class="sense-group">
+      <h2>${esc(t('dict.trTables'))}</h2>
+      <ol class="senses">
+        ${tr.map((g) => `<li>${g.s ? `<p class="def" lang="en">${esc(g.s)}</p>` : ''}${translations(g)}</li>`).join('')}
+      </ol>
+    </section>`;
 }
 
 function detailZh(word, e) {
@@ -619,7 +636,7 @@ function credit(lang, entry, word) {
   const own = lang === 'en' && entry?.s.some((s) => OWN_POS.includes(s.p));
   const main = list.some((e) => !e.w && !(lang === 'ja' && e.d[0]?.p === 'name'));
   const names = lang === 'ja' && list.some((e) => e.d[0]?.p === 'name');
-  const wikt = list.some((e) => e.w);
+  const wikt = list.some((e) => e.w || e.tr);
   const url = `https://en.wiktionary.org/wiki/${encodeURIComponent(word)}#${WIKT_SECTION[lang]}`;
   const parts = [
     own && esc(t('dict.credit.own')),

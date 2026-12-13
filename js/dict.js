@@ -404,7 +404,7 @@ export function gist(lang, entry) {
  * English function words come from data/dict-en-extra.json; CC-CEDICT has no parts of speech.
  */
 export const POS = {
-  en: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det'],
+  en: ['n', 'pron', 'v', 'a', 'r', 'prep', 'conj', 'int', 'det', 'abbr', 'name', 'phrase'],
   zh: [],
   ja: ['n', 'pron', 'v', 'a', 'r', 'prt', 'conj', 'int', 'det', 'name'],
 };
