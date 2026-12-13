@@ -538,8 +538,24 @@ function detailEn(word, e) {
             </li>`).join('')}
         </ol>
       </section>`).join('')}
+    ${thaiMeanings(e.thw)}
     ${tables(e.tr)}
     ${credit('en', e, word)}`;
+}
+
+/**
+ * Thai meanings from the Thai Wiktionary, by part of speech. Its senses are not those listed above,
+ * so they are shown on their own, one line per sense.
+ */
+function thaiMeanings(thw) {
+  if (!thw?.length) return '';
+  return `
+    <section class="sense-group">
+      <h2>${esc(t('dict.thWikt'))}</h2>
+      <ol class="senses">
+        ${thw.flatMap((g) => g.th.map((th) => `<li><p class="def">${g.p ? `<span class="tag">${esc(t(`pos.${g.p}`))}</span> ` : ''}<span lang="th">${esc(th)}</span></p></li>`)).join('')}
+      </ol>
+    </section>`;
 }
 
 /**
@@ -601,7 +617,7 @@ function detailJa(word, list) {
           ${e.d.map((s) => `<li><p class="def">${senseTags(s)}<span lang="en">${esc(s.g.join('; '))}</span></p></li>`).join('')}
         </ol>
         ${(e.x ?? []).map((x) => `<p class="dict-ex" lang="ja">${esc(x)}</p>`).join('')}
-        ${i === 0 ? translations({ th: e.th, en: e.en }, { enLinks: true }) : ''}
+        ${i === 0 || e.thw ? translations({ th: e.th, en: e.en }, { enLinks: true }) : ''}
       </section>`).join('')}
     ${credit('ja', list, word)}`;
 }
@@ -641,11 +657,15 @@ function credit(lang, entry, word) {
   // A CC-CEDICT word whose parts of speech come from Wiktionary.
   const wiktPos = !wikt && lang === 'zh' && entry?.p?.length;
   const url = `https://en.wiktionary.org/wiki/${encodeURIComponent(word)}#${WIKT_SECTION[lang]}`;
+  // Thai meanings from the Thai Wiktionary: thw is 1, the page's name when it is not the headword, or a list (English).
+  const thw = list.find((e) => e.thw)?.thw;
+  const thPage = typeof thw === 'string' ? thw : word;
   const parts = [
     own && esc(t('dict.credit.own')),
     main && esc(t(`dict.credit.${lang}`)),
     names && esc(t('dict.credit.jaNames')),
     (wikt || wiktPos) && `${esc(t(wikt ? 'dict.credit.wikt' : 'dict.credit.wiktPos'))} <a href="${url}" target="_blank" rel="noopener">${esc(t('dict.credit.wiktLink'))}</a>`,
+    thw && `${esc(t('dict.credit.thWikt'))} <a href="https://th.wiktionary.org/wiki/${encodeURIComponent(thPage)}" target="_blank" rel="noopener">${esc(t('dict.credit.thWiktLink'))}</a>`,
   ].filter(Boolean);
   return `<p class="source">${parts.join(' ')}</p>`;
 }

@@ -49,6 +49,8 @@ function posIndex() {
         const p = s.p === 's' ? 'a' : s.p;
         if (p in rows.en) has[p] = has[p] || Boolean(s.th?.length);
       }
+      // Thai meanings from the Thai Wiktionary, kept per part of speech (thw).
+      for (const g of e.thw ?? []) if (g.p in has) has[g.p] = true;
       for (const [p, th] of Object.entries(has)) rows.en[p].push([word, th ? 1 : 0]);
     }
   }
@@ -66,11 +68,11 @@ function posIndex() {
       for (const p of pos) if (p in rows.ja) rows.ja[p].push([word, key, th]);
     }
   }
-  // JMnedict names (rows [reading, romaji, types, gloss?]), listed once per written form.
+  // JMnedict names (rows [reading, romaji, types, gloss?, th?]), listed once per written form.
   // Proper names from Wiktionary are already listed above; a written form is listed once.
   const named = new Set(rows.ja.name.map((r) => r[0]));
   for (const file of readDir('dict/ja/nc')) {
-    for (const [word, list] of Object.entries(file)) if (!named.has(word)) rows.ja.name.push([word, romajiKey(list[0][1]), 0]);
+    for (const [word, list] of Object.entries(file)) if (!named.has(word)) rows.ja.name.push([word, romajiKey(list[0][1]), list[0][4]?.length ? 1 : 0]);
   }
   const dir = path.join(root, 'dict/pos');
   fs.rmSync(dir, { recursive: true, force: true });

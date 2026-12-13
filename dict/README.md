@@ -35,6 +35,7 @@ which must stay with every copy.
 | Japanese dictionary | [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) | Electronic Dictionary Research and Development Group (EDRDG) | [EDRDG licence](https://www.edrdg.org/edrdg/licence.html), CC BY-SA 4.0 |
 | Japanese names | [JMnedict](https://www.edrdg.org/enamdict/enamdict_doc.html) | EDRDG | [EDRDG licence](https://www.edrdg.org/edrdg/licence.html), CC BY-SA 4.0 |
 | More English, Chinese and Japanese words, and translations | [Wiktionary](https://en.wiktionary.org/) | Wiktionary contributors | [CC BY-SA 4.0](https://en.wiktionary.org/wiki/Wiktionary:Copyrights) |
+| Thai meanings of English, Chinese and Japanese words that had none | [Thai Wiktionary](https://th.wiktionary.org/) | Thai Wiktionary contributors | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Wiktionary as machine-readable data | [kaikki.org](https://kaikki.org/dictionary/) | Tatu Ylonen, wiktextract | same as Wiktionary |
 | English pronouns, prepositions, conjunctions, interjections, determiners | `data/dict-en-extra.json` | written and checked for Thankful | CC BY-SA 4.0 (with this folder) |
 
@@ -44,4 +45,4 @@ The site updates them at least once a month (see `docs/DEVELOPMENT.md`).
 
 Wiktionary data: Tatu Ylonen, "Wiktextract: Wiktionary as Machine-Readable Structured Data",
 Proceedings of the 13th Conference on Language Resources and Evaluation (LREC), pp. 1317-1325, Marseille, 2022.
-Each word that comes from Wiktionary links to its Wiktionary page.
+Each word that comes from Wiktionary links to its Wiktionary page, and each Thai meaning from the Thai Wiktionary to its page there.

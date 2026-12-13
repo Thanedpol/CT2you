@@ -1,5 +1,5 @@
 // "Where the data comes from": every source of the dictionary, who made it, and its licence.
-// The licences ask for this: CC BY-SA 4.0 (CC-CEDICT, JMdict, JMnedict, Wiktionary) needs credit and a link
+// The licences ask for this: CC BY-SA 4.0 (CC-CEDICT, JMdict, JMnedict, Wiktionary in English and Thai) needs credit and a link
 // to the licence, the WordNet licences need their copyright notice with every copy (dict/LICENSES/), and the
 // EDRDG licence needs an acknowledgement with links to its documentation and licence.
 
@@ -55,6 +55,11 @@ const SOURCES = [
     name: 'Wiktionary', url: 'https://en.wiktionary.org/', by: { th: 'ผู้เขียน Wiktionary', en: 'Wiktionary contributors' },
     use: { th: 'คำอังกฤษ จีน และญี่ปุ่นเพิ่มเติม พร้อมคำแปล ทุกคำมีลิงก์ไปหน้าของคำนั้นใน Wiktionary', en: 'More English, Chinese and Japanese words and their translations; every such word links to its Wiktionary page' },
     licence: { name: 'CC BY-SA 4.0', url: 'https://en.wiktionary.org/wiki/Wiktionary:Copyrights' },
+  },
+  {
+    name: 'Wiktionary ภาษาไทย', url: 'https://th.wiktionary.org/', by: { th: 'ผู้เขียน Wiktionary ภาษาไทย', en: 'Thai Wiktionary contributors' },
+    use: { th: 'คำแปลไทยของคำอังกฤษ จีน และญี่ปุ่นที่ยังไม่มีคำแปลไทย ทุกคำมีลิงก์ไปหน้าของคำนั้น', en: 'Thai meanings for English, Chinese and Japanese words that had none; every such word links to its page' },
+    licence: CC_BY_SA,
   },
   {
     name: 'kaikki.org · wiktextract', url: 'https://kaikki.org/dictionary/', by: 'Tatu Ylonen',

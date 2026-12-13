@@ -100,12 +100,14 @@ export async function lookup(lang, word) {
 }
 
 /**
- * JMnedict names are stored as rows [reading, romaji, types, gloss?] (tools/build-dict.py); this gives
+ * JMnedict names are stored as rows [reading, romaji, types, gloss?, th?] (tools/build-dict.py); this gives
  * them the shape of a JMdict entry, after the word's own entries. The gloss is left out of the file
- * when it only spells the romaji again, so it is rebuilt from the romaji.
+ * (or '' before a Thai meaning) when it only spells the romaji again, so it is rebuilt from the romaji.
+ * Thai meanings come from the Thai Wiktionary (thw: credit and link).
  */
-function nameEntry([r, ro, types, gloss]) {
-  return { r, ro, d: [{ g: [gloss ?? ro.charAt(0).toUpperCase() + ro.slice(1)], p: 'name', nt: types.split(' ') }] };
+function nameEntry([r, ro, types, gloss, th]) {
+  const entry = { r, ro, d: [{ g: [gloss || ro.charAt(0).toUpperCase() + ro.slice(1)], p: 'name', nt: types.split(' ') }] };
+  return th?.length ? { ...entry, th, thw: 1 } : entry;
 }
 
 /**
@@ -380,7 +382,9 @@ export function readingOf(lang, entry) {
 /** Thai translations of an entry, most common first (may be empty). */
 export function thaiOf(lang, entry, max = 4) {
   if (!entry) return [];
-  const list = lang === 'en' ? entry.s.flatMap((s) => s.th ?? [])
+  // English: the senses' Thai, else the Thai Wiktionary's meanings (thw), shortest first so a list row stays short.
+  const list = lang === 'en' ? (entry.s.some((s) => s.th?.length) ? entry.s.flatMap((s) => s.th ?? [])
+    : (entry.thw ?? []).flatMap((g) => g.th).sort((a, b) => a.length - b.length))
     : lang === 'zh' ? entry.th ?? []
     : entry.flatMap((e) => e.th ?? []);
   return [...new Set(list)].slice(0, max);

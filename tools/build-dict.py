@@ -16,6 +16,8 @@ they come from data/dict-en-extra.json (hand-written, checked) and are put befor
   JMnedict.xml.gz                              JMnedict (Japanese names), optional
   wikt-en.jsonl.gz  wikt-zh.jsonl.gz  wikt-ja.jsonl.gz   Wiktionary from kaikki.org, optional
                                                (kaikki.org-dictionary-<Language>.jsonl, saved gzipped)
+  wikt-th.jsonl.gz                             the Thai Wiktionary from kaikki.org (thwiktionary
+                                               raw-wiktextract-data.jsonl, saved gzipped), optional
 
 Output (all JSON, UTF-8, compact):
   dict/meta.json                 counts, bucket lists, credits
@@ -26,9 +28,10 @@ Output (all JSON, UTF-8, compact):
   dict/ja/c/<n>.json             { headword: [entry] }   n = first char code % 256
   dict/ja/r/<key>.json           { romajiKey: [headword] }
   dict/ja/k/<n>.json             { hiraganaReading: [headword] }  n = first char code % 256; words, then names
-  dict/ja/nc/<n>.json            { headword: [[reading, romaji, types, gloss?]] }  JMnedict names
+  dict/ja/nc/<n>.json            { headword: [[reading, romaji, types, gloss?, th?]] }  JMnedict names
   dict/ja/n/<key>.json           { romajiKey: [headword] }   names only (ja/r is words only: the A-Z list)
 Wiktionary adds only words the other sources lack; such entries carry "w": 1 (credit and link).
+The Thai Wiktionary adds Thai meanings only to words without Thai; they carry "thw" (credit and link).
 The bucket rules are mirrored in js/dict.js; change both together.
 """
 
@@ -480,14 +483,16 @@ def write_en(entries):
 
 
 THAI_PREFIXES = ('ที่', 'ซึ่ง', 'การ', 'ความ', 'อย่าง', 'โดย', 'แห่ง', 'ผู้', 'เป็น')
+THAI_WORD_START = re.compile(r'[\u0e01-\u0e2e\u0e40-\u0e44]')   # a consonant or a leading vowel (เ แ โ ใ ไ)
 
 
 def thai_keys(th):
     """The Thai word, and the word without a grammatical prefix (ที่มีความสุข is also found as มีความสุข)."""
     keys = [th]
     for pre in THAI_PREFIXES:
-        if th.startswith(pre) and len(th) > len(pre) + 1:
-            keys.append(th[len(pre):].lstrip())
+        rest = th[len(pre):].lstrip()
+        if th.startswith(pre) and len(rest) > 1 and THAI_WORD_START.match(rest):   # not ที่ (ในความหมาย...)
+            keys.append(rest)
     return keys
 
 
@@ -991,6 +996,151 @@ def add_wikt_ja(entries, known, names):
     return len(added)
 
 
+# ---------- Wiktionary in Thai: Thai meanings ----------
+
+# th.wiktionary.org explains English, Chinese and Japanese words in Thai. Its meanings go only to words
+# that have no Thai yet, and stay apart from the other sources: English keeps them per part of speech
+# (thw: [{p, th}]), because its senses are not those of WordNet; Chinese and Japanese take them as th,
+# with thw marking the source (1, or the Wiktionary page when it is not the headword: 對 for 对).
+WIKT_TH_SKIP_POS = {'romanization', 'syllable', 'character', 'symbol', 'letter', 'unknown'}
+WIKT_TH_POINTERS = re.compile(r'^(รูปสั้นของ|คำย่อของ|อักษรย่อของ|รูปแบบอื่นของ|รูปสะกด|การสะกด|การถอดอักษร|ฮั่นยฺหวี่พินอินของ|เหมือนกับ)')
+WIKT_TH_UNFINISHED = re.compile(r'\{\{|แม่แบบ:|ต้องการคำแปล|deprecated template')   # templates, "needs a translation"
+# Kinds of name (นามสกุล, ชื่อจริงหญิง) are no translation, and the site shows the kind already.
+WIKT_TH_NAME_KIND = re.compile(r'(^|: )(\(ส่วนหนึ่ง\))?(นามสกุล|ชื่อจริง(ชาย|หญิง)?)$')
+THAI_CHAR = re.compile(r'[\u0e00-\u0e7f]')
+THAI_MARK_FIRST = re.compile(r'^[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]')   # a vowel or tone mark cannot begin a word
+MAX_THW = 6          # Thai meanings kept per word (Chinese, Japanese) or per part of speech (English)
+MAX_THW_PART = 30    # a meaning is split at commas only when every part is at most this long
+
+
+def thai_senses(d):
+    """The Thai meanings of an entry, one per sense, without pointers, unfinished senses and kinds of name."""
+    out = []
+    for s in d.get('senses', []):
+        if 'form_of' in s or 'alt_of' in s or (WIKT_POINTER_TAGS | {'abbreviation-of'}) & set(s.get('tags', [])):
+            continue
+        g = ' '.join((s.get('glosses') or [''])[-1].split())
+        g = re.sub(r'\s*\[[\x20-\x7e]*\]$', '', g)   # "เขา, ภูเขา [from 12th c.]"
+        if (THAI_CHAR.search(g) and not THAI_MARK_FIRST.match(g) and not WIKT_TH_UNFINISHED.search(g) and not WIKT_TH_POINTERS.match(g)
+                and not WIKT_TH_NAME_KIND.search(g) and g not in out):
+            out.append(g)
+    return out
+
+
+def split_outside_brackets(g):
+    """'ภรรยา (Missus, “ภรรยา”), เมีย' splits at the last comma only."""
+    parts, depth, cur = [], 0, ''
+    for ch in g:
+        if ch in '([（':
+            depth += 1
+        elif ch in ')]）' and depth:
+            depth -= 1
+        if ch in ',;' and depth == 0:
+            parts.append(cur)
+            cur = ''
+        else:
+            cur += ch
+    return parts + [cur]
+
+
+def thai_part(x):
+    """A short Thai meaning without its leading labels ('(โบราณ)ละทิ้ง') and quotes; '' when it is not Thai."""
+    x = x.strip()
+    while (y := re.sub(r'^\([^()]*\)\s*', '', x)) != x:
+        x = y
+    x = x.strip(' "“”\'‘’.')
+    return x if THAI_CHAR.search(x) and not THAI_MARK_FIRST.match(x) else ''
+
+
+def thai_parts(g):
+    return [x for x in map(thai_part, split_outside_brackets(g)) if x]
+
+
+def thai_words(senses):
+    """Thai meanings as a short list: 'ใจลอย, เคลิบเคลิ้ม' gives two words, a long explanation stays whole."""
+    out = []
+    for g in senses:
+        parts = thai_parts(g)
+        if not parts:
+            continue
+        for x in parts if all(len(x) <= MAX_THW_PART for x in parts) else [g]:
+            if x not in out:
+                out.append(x)
+    return out[:MAX_THW]
+
+
+_WIKT_TH = None
+
+
+def wikt_th():
+    """lang -> headword -> [(Wiktionary pos, reading, Thai senses, page)], read once for all dictionaries."""
+    global _WIKT_TH
+    if _WIKT_TH is None:
+        _WIKT_TH = {lang: defaultdict(list) for lang in ('en', 'zh', 'ja')}
+        for d in wikt_lines('wikt-th.jsonl.gz'):
+            lang, page, pos = d.get('lang_code'), d.get('word', ''), d.get('pos')
+            if lang not in _WIKT_TH or not page or pos in WIKT_TH_SKIP_POS:
+                continue
+            th = thai_senses(d)
+            if th:
+                head = zh_simplified(d) if lang == 'zh' else page
+                _WIKT_TH[lang][head].append((pos, ja_reading(d) if lang == 'ja' else '', th, page))
+    return _WIKT_TH
+
+
+def add_thai_en(entries):
+    n = 0
+    for word, rows in wikt_th()['en'].items():
+        e = entries.get(word)
+        if not e or any(s.get('th') for s in e['s']):
+            continue
+        groups = {}
+        for pos, _, th, _ in rows:
+            g = groups.setdefault(WIKT_EN_POS.get(pos, ''), [])
+            g.extend(x for x in th if x not in g)
+        e['thw'] = [{'p': p, 'th': th[:MAX_THW]} if p else {'th': th[:MAX_THW]} for p, th in groups.items()]
+        n += 1
+    return n
+
+
+def add_thai_zh(entries):
+    n = 0
+    for head, rows in wikt_th()['zh'].items():
+        e = entries.get(head)
+        if not e or e.get('th'):
+            continue
+        e['th'] = thai_words([x for row in rows for x in row[2]])
+        page = rows[0][3]
+        e['thw'] = page if page != head else 1
+        n += 1
+    return n
+
+
+def add_thai_ja(entries, names):
+    """A word with several readings takes the Thai of the reading Wiktionary gives; a name has no
+    reading of its own, so the Thai goes on the first row of the written form: [..., gloss or '', th]."""
+    words = named = 0
+    for head, rows in wikt_th()['ja'].items():
+        lst = entries.get(head)
+        if lst:
+            if any(e.get('th') for e in lst):
+                continue
+            found = {}
+            for _, reading, th, _ in rows:
+                e = lst[0] if len(lst) == 1 else next((x for x in lst if reading and (x['r'] or head) == reading), None)
+                if e is not None:
+                    found.setdefault(id(e), (e, []))[1].extend(th)
+            for e, th in found.values():
+                e['th'] = thai_words(th)
+                e['thw'] = 1
+            words += bool(found)
+        elif head in names:
+            row = names[head][0]
+            names[head][0] = row + [''] * (4 - len(row)) + [thai_words([x for r in rows for x in r[2]])]
+            named += 1
+    return words, named
+
+
 # JMdict part-of-speech names, most specific first. Whole words only: "adverb" must not catch
 # "adverbial noun", and "verb" must not catch "adverb"; "pronoun" is checked before "noun".
 POS_SHORT = [(r'\bpronoun', 'pron'), (r'pre-noun adjectival', 'det'), (r'adjectival nouns|\badjective', 'a'),
@@ -1136,15 +1286,20 @@ def main():
         add_extra_en(entries, cmu)
         print('adding English words from Wiktionary')
         wikt_en = add_wikt_en(entries, cmu)
+        print('adding Thai meanings from the Thai Wiktionary')
+        th_en = add_thai_en(entries)
         parts['en'] = write_en(entries)
         parts['en']['wikt'] = wikt_en
+        parts['en']['thWikt'] = th_en
         parts['th'] = write_th_index(synsets, order, tha)
     if want('zh'):
         print('building Chinese')
         zh_entries = build_zh(synsets, cmn, tha, order)
         print('adding Chinese words from Wiktionary')
         wikt_zh, pos_zh = add_wikt_zh(zh_entries)
+        th_zh = add_thai_zh(zh_entries)
         parts['zh'] = write_zh(zh_entries)
+        parts['zh']['thWikt'] = th_zh
         parts['zh']['wikt'] = wikt_zh
         parts['zh']['wiktPos'] = pos_zh
     if want('ja'):
@@ -1154,8 +1309,11 @@ def main():
         names = build_names()
         print('adding Japanese words from Wiktionary')
         wikt_ja = add_wikt_ja(words, known, names)
+        th_ja, th_names = add_thai_ja(words, names)
         parts['ja'] = write_ja(words, names)
         parts['ja']['wikt'] = wikt_ja
+        parts['ja']['thWikt'] = th_ja
+        parts['ja']['thWiktNames'] = th_names
     for name in ('en', 'th', 'zh', 'ja'):
         if name not in parts:
             parts[name] = old[name]
@@ -1171,6 +1329,7 @@ def main():
             {'name': 'CC-CEDICT', 'url': 'https://www.mdbg.net/chinese/dictionary?page=cc-cedict', 'license': 'CC BY-SA 4.0'},
             {'name': 'JMdict (EDRDG)', 'url': 'https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project', 'license': 'CC BY-SA 4.0'},
             {'name': 'JMnedict (EDRDG)', 'url': 'https://www.edrdg.org/enamdict/enamdict_doc.html', 'license': 'CC BY-SA 4.0'},
+            {'name': 'Wiktionary (English and Thai editions), as data from kaikki.org (wiktextract)', 'url': 'https://kaikki.org/', 'license': 'CC BY-SA 4.0'},
         ],
     }
     dump(OUT / 'meta.json', meta)
