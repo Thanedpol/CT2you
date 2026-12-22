@@ -1,6 +1,6 @@
 // "Where the data comes from": every source of the dictionary, who made it, and its licence.
 // The licences ask for this: CC BY-SA 4.0 (CC-CEDICT, JMdict, JMnedict, Wiktionary in English and Thai, VOLUBILIS) needs credit and a link
-// to the licence, the WordNet licences need their copyright notice with every copy (dict/LICENSES/), and the
+// to the licence, the WordNet and CMUdict licences need their copyright notice with every copy (dict/LICENSES/), and the
 // EDRDG licence needs an acknowledgement with links to its documentation and licence.
 
 import { esc } from '../util.js';
@@ -34,7 +34,7 @@ const SOURCES = [
   {
     name: 'CMU Pronouncing Dictionary', url: 'https://github.com/cmusphinx/cmudict', by: 'Carnegie Mellon University',
     use: { th: 'คำอ่าน IPA ภาษาอังกฤษ', en: 'English pronunciation (IPA)' },
-    licence: { name: 'CMUdict licence', url: 'https://github.com/cmusphinx/cmudict/blob/master/LICENSE' },
+    licence: { ...notice('CMUdict.txt'), name: 'CMUdict licence' },
   },
   {
     name: 'CC-CEDICT', url: 'https://cc-cedict.org/wiki/', by: { th: 'MDBG และอาสาสมัคร CC-CEDICT', en: 'MDBG and the CC-CEDICT editors' },

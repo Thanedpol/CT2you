@@ -15,12 +15,12 @@ This dictionary data is distributed under the
 [Creative Commons Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/),
 as CC-CEDICT, JMdict, JMnedict, Wiktionary and VOLUBILIS require for work built from them.
 You may copy, change and share it, also commercially, if you credit the sources below and share your
-version under the same licence. The parts that come from WordNet also carry the notices in `LICENSES/`,
+version under the same licence. The parts that come from WordNet and CMUdict also carry the notices in `LICENSES/`,
 which must stay with every copy.
 
 ข้อมูลพจนานุกรมชุดนี้เผยแพร่ด้วยสัญญาอนุญาต CC BY-SA 4.0 ตามที่ CC-CEDICT, JMdict, JMnedict, Wiktionary และ VOLUBILIS
 กำหนดไว้สำหรับงานที่สร้างจากข้อมูลของเขา ใครจะคัดลอก แก้ไข หรือเผยแพร่ต่อก็ได้ รวมถึงใช้เชิงพาณิชย์
-ขอให้ระบุที่มาตามรายการด้านล่าง และเผยแพร่ฉบับของตนด้วยสัญญาเดียวกัน ส่วนที่มาจาก WordNet ต้องแนบข้อความลิขสิทธิ์ใน `LICENSES/` ไปด้วยทุกครั้ง
+ขอให้ระบุที่มาตามรายการด้านล่าง และเผยแพร่ฉบับของตนด้วยสัญญาเดียวกัน ส่วนที่มาจาก WordNet และ CMUdict ต้องแนบข้อความลิขสิทธิ์ใน `LICENSES/` ไปด้วยทุกครั้ง
 
 ## Sources / ที่มา
 
@@ -30,7 +30,7 @@ which must stay with every copy.
 | Thai translations of English meanings | [Thai WordNet](https://github.com/omwn/omw-data), via the Open Multilingual Wordnet | NICT | [LICENSES/Thai-WordNet.txt](LICENSES/Thai-WordNet.txt) |
 | Chinese translations of English meanings | [Chinese Open Wordnet](https://github.com/omwn/omw-data), via the Open Multilingual Wordnet | Francis Bond, Shan Wang | [LICENSES/Chinese-Open-Wordnet.txt](LICENSES/Chinese-Open-Wordnet.txt) |
 | Japanese translations of English meanings | [Japanese WordNet](https://github.com/omwn/omw-data), via the Open Multilingual Wordnet | NICT | [LICENSES/Japanese-WordNet.txt](LICENSES/Japanese-WordNet.txt) |
-| English pronunciation (IPA) | [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) | Carnegie Mellon University | free for any use, origin acknowledged |
+| English pronunciation (IPA) | [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) | Carnegie Mellon University | BSD 2-Clause style, [LICENSES/CMUdict.txt](LICENSES/CMUdict.txt) |
 | Chinese dictionary | [CC-CEDICT](https://cc-cedict.org/wiki/) | MDBG and CC-CEDICT editors | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Japanese dictionary | [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) | Electronic Dictionary Research and Development Group (EDRDG) | [EDRDG licence](https://www.edrdg.org/edrdg/licence.html), CC BY-SA 4.0 |
 | Japanese names | [JMnedict](https://www.edrdg.org/enamdict/enamdict_doc.html) | EDRDG | [EDRDG licence](https://www.edrdg.org/edrdg/licence.html), CC BY-SA 4.0 |
